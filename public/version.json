@@ -1,7 +1,7 @@
 {
-  "version": "1.12.0.1",
-  "versionCode": 155,
-  "releaseDate": "2026-11-28",
+  "version": "1.12.0.2",
+  "versionCode": 156,
+  "releaseDate": "2026-11-29",
   "versionScheme": {
     "digit1": "App Version",
     "digit2": "Major Features added",
@@ -13,15 +13,15 @@
   "forceUpdate": false,
   "developer": "Kurzyrio",
   "supportEmail": "jerriviencenatad@gmail.com",
-  "title": "Reliable QR Scanner & Instant Camera Auto-Shutoff",
+  "title": "Verified Davao Emergency Hotlines & Dialing Fixes",
   "releaseNotes": [
-    "Rebuilt QR code scanning for schedules and themes with native hardware detection, multi-zone decoding, autofocus, and flashlight support.",
-    "Fixed the camera staying active after closing the scanner—hardware camera access now shuts off instantly on scan, close, screen lock, or app switch.",
-    "Added live Camera Active status, one-tap Turn Off Camera controls, and reliable QR screenshot uploads."
+    "Verified and corrected phone numbers across Central 911, CDRRMO, DCPO Police Stations (PS1–PS20), Red Cross Davao, and Davao hospitals and health centers.",
+    "Added 24/7 NCMH Mental Health Crisis (1553), Kean Gabriel Child Protection, Philippine Coast Guard Davao, CTTMO, LTFRB XI, and Davao City Hall hotlines.",
+    "Fixed one-tap dialing for primary, alternate, and mobile numbers, clarified weekday clinic hours for district health centers, and fixed directory tab counts."
   ],
   "downloadUrl": "https://skweladabaw.kurzyrio.site/download",
-  "apkUrl": "https://skweladabaw.kurzyrio.site/downloads/SkwelaDabaw-v1.12.0.1.apk",
-  "sizeBytes": 27018287,
+  "apkUrl": "https://skweladabaw.kurzyrio.site/downloads/SkwelaDabaw-v1.12.0.2.apk",
+  "sizeBytes": 27020472,
   "sizeFormatted": "25.8 MB",
-  "sha256": "367c1cc882cc0037a7c783b04da53c4fc785c7e1d7d4183ebe4f177745089088"
+  "sha256": "57816e714794f95ea89eccaea3b451ede4933ee312da8b4d00682788ce8f4753"
 }

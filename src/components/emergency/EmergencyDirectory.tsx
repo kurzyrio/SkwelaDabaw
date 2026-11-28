@@ -27,6 +27,34 @@ import { PageIntroGuide } from '../common/PageIntroGuide';
 type DirectoryTabMode = 'police' | 'hospital' | 'hotlines';
 type SectorFilter = 'all' | DavaoSector;
 
+/** Strips display formatting so tel: URIs dial reliably across mobile dialers. */
+function toDialUri(phone: string): string {
+  return `tel:${phone.replace(/[^\d+]/g, '')}`;
+}
+
+function DialablePhoneList({ numbers }: { numbers: Array<string | undefined> }) {
+  const unique = numbers.filter((n, idx, arr): n is string => Boolean(n) && arr.indexOf(n) === idx);
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-mono pt-0.5">
+      {unique.map((num, idx) => (
+        <React.Fragment key={num}>
+          {idx > 0 && <span className="text-[var(--text-secondary)]">•</span>}
+          <a
+            href={toDialUri(num)}
+            className={`hover:underline ${
+              idx === 0
+                ? 'text-[var(--text-primary)] font-semibold'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            {num}
+          </a>
+        </React.Fragment>
+      ))}
+    </div>
+  );
+}
+
 export const EmergencyDirectory: React.FC = () => {
   const [activeTabMode, setActiveTabMode] = useState<DirectoryTabMode>('police');
   const [activeSector, setActiveSector] = useState<SectorFilter>('all');
@@ -176,7 +204,8 @@ export const EmergencyDirectory: React.FC = () => {
         c.name.toLowerCase().includes(q) ||
         c.agency.toLowerCase().includes(q) ||
         c.description.toLowerCase().includes(q) ||
-        c.phoneNumber.toLowerCase().includes(q)
+        c.phoneNumber.toLowerCase().includes(q) ||
+        (c.altPhone && c.altPhone.toLowerCase().includes(q))
     );
   }, [searchQuery]);
 
@@ -315,7 +344,7 @@ export const EmergencyDirectory: React.FC = () => {
         >
           <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
           <span className="truncate">Police Stations</span>
-          <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-white/20 shrink-0">33</span>
+          <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-white/20 shrink-0">{DAVAO_POLICE_LOCATIONS.length}</span>
         </button>
 
         <button
@@ -329,7 +358,7 @@ export const EmergencyDirectory: React.FC = () => {
         >
           <Hospital className="w-3.5 h-3.5 shrink-0" />
           <span className="truncate">Hospitals &amp; ER</span>
-          <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-white/20 shrink-0">36</span>
+          <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-white/20 shrink-0">{DAVAO_HOSPITAL_LOCATIONS.length}</span>
         </button>
 
         <button
@@ -480,15 +509,7 @@ export const EmergencyDirectory: React.FC = () => {
                     </div>
 
                     {/* Primary Contact Numbers */}
-                    <div className="text-xs font-mono text-[var(--text-primary)] font-semibold flex items-center gap-2 pt-0.5">
-                      <span>{loc.phonePrimary}</span>
-                      {loc.mobile && (
-                        <>
-                          <span className="text-[var(--text-secondary)]">•</span>
-                          <span className="text-[var(--text-secondary)]">{loc.mobile}</span>
-                        </>
-                      )}
-                    </div>
+                    <DialablePhoneList numbers={[loc.phonePrimary, loc.phoneAlt, loc.mobile]} />
                   </div>
 
                   {/* Actions Bar */}
@@ -514,7 +535,7 @@ export const EmergencyDirectory: React.FC = () => {
                       </a>
 
                       <a
-                        href={`tel:${loc.phonePrimary}`}
+                        href={toDialUri(loc.phonePrimary)}
                         className="py-1.5 px-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-xs flex items-center gap-1.5 pressable"
                       >
                         <PhoneCall className="w-3.5 h-3.5" />
@@ -617,21 +638,13 @@ export const EmergencyDirectory: React.FC = () => {
                     {/* Services & Classification Badge */}
                     <div className="p-2 rounded-xl bg-[var(--nested-bg)] border border-[var(--nested-border)] space-y-1 text-[11px] text-[var(--text-secondary)] leading-relaxed">
                       <div className="text-[10px] font-bold text-rose-600 dark:text-rose-400 uppercase tracking-wide">
-                        {loc.typeLabel}
+                        {loc.typeLabel}{!loc.is24Hours ? ' • Weekday Clinic Hours' : ''}
                       </div>
                       <p>{loc.servicesOrCoverage}</p>
                     </div>
 
                     {/* Contact Numbers */}
-                    <div className="text-xs font-mono text-[var(--text-primary)] font-semibold flex items-center gap-2 pt-0.5">
-                      <span>{loc.phonePrimary}</span>
-                      {loc.phoneAlt && (
-                        <>
-                          <span className="text-[var(--text-secondary)]">•</span>
-                          <span className="text-[var(--text-secondary)]">{loc.phoneAlt}</span>
-                        </>
-                      )}
-                    </div>
+                    <DialablePhoneList numbers={[loc.phonePrimary, loc.phoneAlt, loc.mobile]} />
                   </div>
 
                   {/* Actions Bar */}
@@ -657,11 +670,11 @@ export const EmergencyDirectory: React.FC = () => {
                       </a>
 
                       <a
-                        href={`tel:${loc.phonePrimary}`}
+                        href={toDialUri(loc.phonePrimary)}
                         className="py-1.5 px-3.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-xs flex items-center gap-1.5 pressable"
                       >
                         <PhoneCall className="w-3.5 h-3.5" />
-                        <span>Call ER</span>
+                        <span>{loc.is24Hours ? 'Call ER' : 'Call Clinic'}</span>
                       </a>
                     </div>
                   </div>
@@ -707,18 +720,10 @@ export const EmergencyDirectory: React.FC = () => {
                     {contact.name}
                   </span>
                 </div>
-                <p className="text-xs text-[var(--text-secondary)] line-clamp-1">
+                <p className="text-xs text-[var(--text-secondary)] line-clamp-2">
                   {contact.description}
                 </p>
-                <div className="flex items-center gap-2 text-xs font-mono text-[var(--text-secondary)] pt-0.5">
-                  <span>{contact.phoneNumber}</span>
-                  {contact.altPhone && (
-                    <>
-                      <span>•</span>
-                      <span>{contact.altPhone}</span>
-                    </>
-                  )}
-                </div>
+                <DialablePhoneList numbers={[contact.phoneNumber, contact.altPhone]} />
               </div>
 
               <div className="flex items-center gap-1.5 shrink-0">
@@ -732,7 +737,7 @@ export const EmergencyDirectory: React.FC = () => {
                 </button>
 
                 <a
-                  href={`tel:${contact.phoneNumber}`}
+                  href={toDialUri(contact.phoneNumber)}
                   className="px-3.5 py-2 rounded-xl bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] font-bold text-xs shadow-xs flex items-center gap-1.5 pressable"
                 >
                   <PhoneCall className="w-3.5 h-3.5" />

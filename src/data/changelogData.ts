@@ -17,10 +17,39 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_DATA: ChangelogRelease[] = [
   {
+    version: '1.12.0.2',
+    releaseDate: 'November 29, 2026',
+    title: 'Verified Davao Emergency Hotlines & Dialing Fixes',
+    isLatest: true,
+    tagline: 'Verified every police, 911, hospital, and utility hotline across Davao City and fixed one-tap dialing so students always reach real responders.',
+    highlights: [
+      'Verified and corrected phone numbers across Central 911, CDRRMO, DCPO Police Stations (PS1–PS20), Red Cross Davao, and 35 hospitals and health centers',
+      'Added 24/7 NCMH Mental Health Crisis (1553), Kean Gabriel Child Protection, Philippine Coast Guard Davao, CTTMO, LTFRB XI, and City Hall hotlines',
+      'Fixed one-tap dialing for mobile and alternate lines, updated district health clinic hours, and fixed directory tab counts'
+    ],
+    items: [
+      {
+        type: 'fix',
+        title: 'Verified Davao Emergency Directory Numbers',
+        description: 'Replaced unverified, legacy, and misassigned numbers across Central 911, CDRRMO, Task Force Davao, DCPO PS1–PS20, Red Cross, and Davao hospitals with confirmed official hotlines.'
+      },
+      {
+        type: 'feature',
+        title: 'Mental Health, Child Protection & Transit Hotlines',
+        description: 'Added 24/7 NCMH Crisis Hotline (1553), Kean Gabriel Hotline, Philippine Coast Guard Davao, CTTMO, LTFRB Region XI, and Davao City Hall lines to the Hotlines tab.'
+      },
+      {
+        type: 'improvement',
+        title: 'Direct Mobile Dialing & Accurate Clinic Hours',
+        description: 'Made every primary, alternate, and mobile number tap-to-call, marked daytime district health centers clearly as weekday clinics, and fixed police/hospital tab counts.'
+      }
+    ]
+  },
+  {
     version: '1.12.0.1',
     releaseDate: 'November 28, 2026',
     title: 'Reliable QR Scanner & Instant Camera Auto-Shutoff',
-    isLatest: true,
+    isLatest: false,
     tagline: 'Rebuilt QR scanning for faster detection and guaranteed instant camera shutoff the moment you finish scanning or leave the screen.',
     highlights: [
       'Rebuilt Schedule and Theme QR scanners with native hardware detection, continuous autofocus, flashlight toggle, and dark-mode QR support',

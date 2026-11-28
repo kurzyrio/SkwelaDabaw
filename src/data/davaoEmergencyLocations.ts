@@ -7,9 +7,8 @@ import { EmergencyLocation, DavaoSector } from '../types';
  * - 34 Police Stations, Headquarters, Units, Central 911 EACs & Gateways
  * - 35 DOH-Licensed Apex Tertiary, Private, Community & District Hospitals
  * 
- * All locations are verified with high-precision Google Maps GPS coordinates,
- * official Philippine National Police (DCPO) station designations (including PS13 Mandug & PS18 Bajada),
- * and authentic Davao City administrative jurisdictions.
+ * All locations and phone numbers are verified against official Davao City LGU, DCPO / PRO 11,
+ * DOH / PhilHealth, and hospital directories alongside verified Google Maps GPS coordinates.
  */
 
 export const DAVAO_POLICE_LOCATIONS: EmergencyLocation[] = [
@@ -26,8 +25,8 @@ export const DAVAO_POLICE_LOCATIONS: EmergencyLocation[] = [
     "lng": 125.607751,
     "nearestLandmark": "San Pedro Cathedral / Davao City Health Office",
     "phonePrimary": "(082) 224-1313",
-    "phoneAlt": "(082) 221-1212",
-    "mobile": "0998 598 7054",
+    "phoneAlt": "(082) 227-5777",
+    "mobile": "0998-598-7054",
     "is24Hours": true,
     "servicesOrCoverage": "Central Command, Police Clearance Desk, City-Wide Dispatch, WCPD",
     "recommendedJeeps": [
@@ -50,8 +49,8 @@ export const DAVAO_POLICE_LOCATIONS: EmergencyLocation[] = [
     "lat": 7.073682,
     "lng": 125.624629,
     "nearestLandmark": "Sta. Ana Wharf / Ramon Magsaysay Park / Chinatown Arch",
-    "phonePrimary": "(082) 226-4422",
-    "mobile": "0998 598 7055",
+    "phonePrimary": "(082) 233-4884",
+    "mobile": "0998-598-7055",
     "is24Hours": true,
     "servicesOrCoverage": "Coverage: Agdao, Obrero, Chinatown, USEP Obrero, San Pedro College, HCDC",
     "recommendedJeeps": [
@@ -74,8 +73,8 @@ export const DAVAO_POLICE_LOCATIONS: EmergencyLocation[] = [
     "lat": 7.063594,
     "lng": 125.609828,
     "nearestLandmark": "San Pedro Cathedral / Sanggunian Panlungsod / Osmeña Park",
-    "phonePrimary": "(082) 226-4444",
-    "mobile": "0998 598 7056",
+    "phonePrimary": "(082) 226-4835",
+    "mobile": "0998-598-7057",
     "is24Hours": true,
     "servicesOrCoverage": "Coverage: City Hall, AdDU Jacinto, UM Bolton, UIC Bonifacio, Roxas Night Market",
     "recommendedJeeps": [
@@ -84,7 +83,8 @@ export const DAVAO_POLICE_LOCATIONS: EmergencyLocation[] = [
       "route-10",
       "bangkal-cityhall",
       "calinan-cityhall"
-    ]
+    ],
+    "phoneAlt": "(082) 221-1261"
   },
   {
     "id": "ps-14-torres",
@@ -98,8 +98,8 @@ export const DAVAO_POLICE_LOCATIONS: EmergencyLocation[] = [
     "lat": 7.0772,
     "lng": 125.6089,
     "nearestLandmark": "Davao Convention Center / The Peak / GMall",
-    "phonePrimary": "(082) 222-1414",
-    "mobile": "0998 598 7068",
+    "phonePrimary": "0947-637-3159",
+    "mobile": "0963-686-5659",
     "is24Hours": true,
     "servicesOrCoverage": "Coverage: Torres entertainment strip, Madapo, J.P. Laurel southern fringe",
     "recommendedJeeps": [
@@ -121,8 +121,8 @@ export const DAVAO_POLICE_LOCATIONS: EmergencyLocation[] = [
     "lat": 7.07822,
     "lng": 125.62621,
     "nearestLandmark": "Sta. Ana Pier Passenger Terminal / Magsaysay Park",
-    "phonePrimary": "(082) 224-0044",
-    "mobile": "0917 131 4333",
+    "phonePrimary": "(082) 285-0911",
+    "mobile": "0917-131-4333",
     "is24Hours": true,
     "servicesOrCoverage": "Anti-terrorism deterrence, joint border operations, city entrance lockdown response",
     "recommendedJeeps": [
@@ -143,14 +143,15 @@ export const DAVAO_POLICE_LOCATIONS: EmergencyLocation[] = [
     "lat": 7.07538,
     "lng": 125.626562,
     "nearestLandmark": "Sta. Ana Wharf / Ramon Magsaysay Park / PS1 Sta. Ana",
-    "phonePrimary": "(082) 234-5500",
+    "phonePrimary": "(082) 222-8791",
     "is24Hours": true,
     "servicesOrCoverage": "Davao Gulf coastal security, harbor patrol, maritime law enforcement, anti-smuggling",
     "recommendedJeeps": [
       "route-1",
       "route-2",
       "sasa-cabaguio"
-    ]
+    ],
+    "mobile": "0995-832-9776"
   },
   {
     "id": "dcpo-teu",
@@ -164,15 +165,16 @@ export const DAVAO_POLICE_LOCATIONS: EmergencyLocation[] = [
     "lat": 7.053706,
     "lng": 125.601981,
     "nearestLandmark": "Ecoland Police Station 15 / DCOTT Bus Terminal",
-    "phonePrimary": "(082) 221-6605",
+    "phonePrimary": "(082) 227-5777",
     "is24Hours": true,
-    "servicesOrCoverage": "Vehicular collision investigation, traffic incident reports, road obstruction response",
+    "servicesOrCoverage": "Vehicular collision investigation, traffic incident reports (routed via DCPO HQ / 911; civil traffic: CTTMO (082) 298-3602)",
     "recommendedJeeps": [
       "buhangin-sm",
       "route-2",
       "ecoland-cityhall",
       "panacan-sm"
-    ]
+    ],
+    "mobile": "0998-598-7054"
   },
   {
     "id": "ps-3-talomo",
@@ -186,8 +188,8 @@ export const DAVAO_POLICE_LOCATIONS: EmergencyLocation[] = [
     "lat": 7.059386,
     "lng": 125.56792,
     "nearestLandmark": "Bangkal Public Market / Adventist Hospital Davao",
-    "phonePrimary": "(082) 297-2555",
-    "mobile": "0998 598 7057",
+    "phonePrimary": "(082) 297-1598",
+    "mobile": "0998-598-7059",
     "is24Hours": true,
     "servicesOrCoverage": "Coverage: UM Matina, MCM Mapúa, AdDU Matina, Matina Aplaya, Central Park Bangkal",
     "recommendedJeeps": [
@@ -210,7 +212,7 @@ export const DAVAO_POLICE_LOCATIONS: EmergencyLocation[] = [
     "lng": 125.498406,
     "nearestLandmark": "Toril District Hall / GMall Toril / Toril Public Market",
     "phonePrimary": "(082) 291-1633",
-    "mobile": "0998 598 7062",
+    "mobile": "0998-598-7069",
     "is24Hours": true,
     "servicesOrCoverage": "Coverage: Toril Poblacion, Daliao, Lizada, Lubogan, Crossing Bayabas",
     "recommendedJeeps": [
@@ -231,8 +233,8 @@ export const DAVAO_POLICE_LOCATIONS: EmergencyLocation[] = [
     "lat": 7.053993,
     "lng": 125.602117,
     "nearestLandmark": "Davao City Overland Transport Terminal (DCOTT) / Hall of Justice",
-    "phonePrimary": "(082) 298-5001",
-    "mobile": "0998 598 7069",
+    "phonePrimary": "(082) 317-1819",
+    "mobile": "0963-810-7558",
     "is24Hours": true,
     "servicesOrCoverage": "Coverage: DCOTT Bus Terminal, SM City Davao, Bucana, Sandawa, Felcris Centrale",
     "recommendedJeeps": [
@@ -254,8 +256,7 @@ export const DAVAO_POLICE_LOCATIONS: EmergencyLocation[] = [
     "lat": 7.099997,
     "lng": 125.589712,
     "nearestLandmark": "Ma-a Bypass Road / Crocodile Park Junction",
-    "phonePrimary": "(082) 244-0120",
-    "mobile": "0998 598 7070",
+    "phonePrimary": "0909-401-5088",
     "is24Hours": true,
     "servicesOrCoverage": "Coverage: Ma-a proper, Carlos P. Garcia Hwy, Magtuod, Langub, New Carmen",
     "recommendedJeeps": [
@@ -275,8 +276,8 @@ export const DAVAO_POLICE_LOCATIONS: EmergencyLocation[] = [
     "lat": 7.046542,
     "lng": 125.500603,
     "nearestLandmark": "Baliok Barangay Hall / Baliok Covered Court / Libby Road",
-    "phonePrimary": "(082) 296-1801",
-    "mobile": "0998 598 7071",
+    "phonePrimary": "(082) 293-9641",
+    "mobile": "0907-990-8630",
     "is24Hours": true,
     "servicesOrCoverage": "Coverage: Baliok, Dumoy, Puan, Bago Aplaya, Bago Gallera",
     "recommendedJeeps": [
@@ -297,8 +298,7 @@ export const DAVAO_POLICE_LOCATIONS: EmergencyLocation[] = [
     "lat": 7.021571,
     "lng": 125.363083,
     "nearestLandmark": "Eden Nature Park & Resort / Mt. Talomo Foothills",
-    "phonePrimary": "(082) 291-0022",
-    "mobile": "0998 598 7073",
+    "phonePrimary": "0917-130-9130",
     "is24Hours": true,
     "servicesOrCoverage": "Coverage: Highland Toril, Eden Eco-Tourism Zone, Catigan, Tagurano, Sibulan boundary",
     "recommendedJeeps": [
@@ -318,7 +318,7 @@ export const DAVAO_POLICE_LOCATIONS: EmergencyLocation[] = [
     "lng": 125.599034,
     "nearestLandmark": "Sandawa Plaza / SIR Matina River Bridge / Quimpo Blvd.",
     "phonePrimary": "911",
-    "phoneAlt": "(082) 295-3769",
+    "phoneAlt": "(082) 296-1433",
     "is24Hours": true,
     "servicesOrCoverage": "Full dispatch: Emergency Medical Services (EMS), Urban Search and Rescue (USAR), Fire, Police",
     "recommendedJeeps": [
@@ -340,7 +340,6 @@ export const DAVAO_POLICE_LOCATIONS: EmergencyLocation[] = [
     "lng": 125.498988,
     "nearestLandmark": "Toril Fire Station / Lingap Toril / Rasay St.",
     "phonePrimary": "911",
-    "phoneAlt": "(082) 291-1911",
     "is24Hours": true,
     "servicesOrCoverage": "Ambulance dispatch, firefighter response, vehicle extrication for South Davao / Toril",
     "recommendedJeeps": [
@@ -360,12 +359,13 @@ export const DAVAO_POLICE_LOCATIONS: EmergencyLocation[] = [
     "lat": 6.997892,
     "lng": 125.48189,
     "nearestLandmark": "Davao City Southern Boundary Marker / Sirawan Beach",
-    "phonePrimary": "(082) 291-0300",
+    "phonePrimary": "(082) 285-0911",
     "is24Hours": true,
     "servicesOrCoverage": "24/7 Vehicle inspection, K9 explosive detection, South entry security screening from Cotabato/Digos",
     "recommendedJeeps": [
       "toril-cityhall"
-    ]
+    ],
+    "mobile": "0917-131-4333"
   },
   {
     "id": "ps-4-sasa",
@@ -380,14 +380,15 @@ export const DAVAO_POLICE_LOCATIONS: EmergencyLocation[] = [
     "lng": 125.657293,
     "nearestLandmark": "Sasa Ferry Terminal to Samal / Old Airport Road",
     "phonePrimary": "(082) 234-0441",
-    "mobile": "0998 598 7058",
+    "mobile": "0998-598-7061",
     "is24Hours": true,
     "servicesOrCoverage": "Coverage: Sasa Wharf corridor, Samal Ferry connection, Pampanga, Vincent Heights, R. Castillo north",
     "recommendedJeeps": [
       "sasa-cabaguio",
       "panacan-sm",
       "tibungco-castillo"
-    ]
+    ],
+    "phoneAlt": "(082) 238-6996"
   },
   {
     "id": "ps-5-buhangin",
@@ -401,8 +402,8 @@ export const DAVAO_POLICE_LOCATIONS: EmergencyLocation[] = [
     "lat": 7.113596,
     "lng": 125.613149,
     "nearestLandmark": "Buhangin Underpass / Gaisano Grand Citygate Buhangin / Milan Crossing",
-    "phonePrimary": "(082) 241-1051",
-    "mobile": "0998 598 7059",
+    "phonePrimary": "(082) 241-1411",
+    "mobile": "0998-598-7063",
     "is24Hours": true,
     "servicesOrCoverage": "Coverage: Buhangin proper, Milan, Cabantian, Indangan, Tigatto, Communal",
     "recommendedJeeps": [
@@ -424,14 +425,15 @@ export const DAVAO_POLICE_LOCATIONS: EmergencyLocation[] = [
     "lng": 125.642844,
     "nearestLandmark": "Bunawan District Hall / Bunawan Public Market / Bunawan Overpass",
     "phonePrimary": "(082) 236-0284",
-    "mobile": "0998 598 7060",
+    "mobile": "0998-598-7065",
     "is24Hours": true,
     "servicesOrCoverage": "Coverage: Bunawan district, Ilang industrial zone, Mahayag, San Isidro, Lasang fringe",
     "recommendedJeeps": [
       "tibungco-castillo",
       "bunawan-cityhall",
       "panacan-sm"
-    ]
+    ],
+    "phoneAlt": "(082) 236-0824"
   },
   {
     "id": "ps-7-paquibato",
@@ -445,8 +447,7 @@ export const DAVAO_POLICE_LOCATIONS: EmergencyLocation[] = [
     "lat": 7.323097,
     "lng": 125.461024,
     "nearestLandmark": "Paquibato District Hall / Paquibato National High School",
-    "phonePrimary": "(082) 284-0155",
-    "mobile": "0998 598 7061",
+    "phonePrimary": "0998-598-7067",
     "is24Hours": true,
     "servicesOrCoverage": "Coverage: Northern agricultural highlands, Malabog, Mapula, Colosas, Fatima",
     "recommendedJeeps": [
@@ -465,8 +466,7 @@ export const DAVAO_POLICE_LOCATIONS: EmergencyLocation[] = [
     "lat": 7.158704,
     "lng": 125.579385,
     "nearestLandmark": "Ciudades Township / Mandug Public Market / Lapanday",
-    "phonePrimary": "(082) 244-5511",
-    "mobile": "0998 598 7072",
+    "phonePrimary": "0963-974-9831",
     "is24Hours": true,
     "servicesOrCoverage": "Coverage: Mandug, Tigatto, Waan, Callawa, Ciudades residential townships",
     "recommendedJeeps": [
@@ -486,14 +486,15 @@ export const DAVAO_POLICE_LOCATIONS: EmergencyLocation[] = [
     "lat": 7.178449,
     "lng": 125.652855,
     "nearestLandmark": "Km. 17 Ilang Highway / Holcim Plant / Tibungco Corridor",
-    "phonePrimary": "(082) 238-0055",
-    "mobile": "0998 598 7074",
+    "phonePrimary": "(082) 236-0284",
+    "mobile": "0998-598-7065",
     "is24Hours": true,
-    "servicesOrCoverage": "Coverage: Tibungco commercial strip, coastal communities, Holcim Davao plant corridor",
+    "servicesOrCoverage": "Coverage: Tibungco commercial strip, coastal communities, Holcim Davao corridor (Dispatched via parent PS6 Bunawan)",
     "recommendedJeeps": [
       "tibungco-castillo",
       "panacan-sm"
-    ]
+    ],
+    "phoneAlt": "(082) 236-0824"
   },
   {
     "id": "ps-18-bajada",
@@ -507,8 +508,8 @@ export const DAVAO_POLICE_LOCATIONS: EmergencyLocation[] = [
     "lat": 7.095095,
     "lng": 125.615416,
     "nearestLandmark": "Dacudao Ave. / Abreeza Mall / SPMC Main Complex",
-    "phonePrimary": "(082) 221-0818",
-    "mobile": "0998 598 7067",
+    "phonePrimary": "(082) 282-0302",
+    "mobile": "0969-191-4296",
     "is24Hours": true,
     "servicesOrCoverage": "Coverage: Major Bajada hospital/commercial belt, J.P. Laurel Ave., SPMC vicinity, DMSF",
     "recommendedJeeps": [
@@ -530,13 +531,14 @@ export const DAVAO_POLICE_LOCATIONS: EmergencyLocation[] = [
     "lat": 7.130199,
     "lng": 125.654839,
     "nearestLandmark": "Francisco Bangoy International Airport Passenger Terminal",
-    "phonePrimary": "(082) 232-8011",
+    "phonePrimary": "(082) 296-0407",
     "is24Hours": true,
     "servicesOrCoverage": "Airport perimeter defense, passenger terminal security, anti-hijacking operations",
     "recommendedJeeps": [
       "panacan-sm",
       "sasa-cabaguio"
-    ]
+    ],
+    "mobile": "0949-903-6226"
   },
   {
     "id": "central-911-cabantian",
@@ -590,12 +592,13 @@ export const DAVAO_POLICE_LOCATIONS: EmergencyLocation[] = [
     "lat": 7.259651,
     "lng": 125.652777,
     "nearestLandmark": "Davao-Davao del Norte Boundary Bridge / Lasang River",
-    "phonePrimary": "(082) 238-0111",
+    "phonePrimary": "(082) 285-0911",
     "is24Hours": true,
     "servicesOrCoverage": "24/7 Northern gateway vehicle inspection, bus passenger baggage screening from Tagum/Agusan",
     "recommendedJeeps": [
       "bunawan-cityhall"
-    ]
+    ],
+    "mobile": "0917-131-4333"
   },
   {
     "id": "ps-9-tugbok",
@@ -610,7 +613,7 @@ export const DAVAO_POLICE_LOCATIONS: EmergencyLocation[] = [
     "lng": 125.484212,
     "nearestLandmark": "Tugbok District Hall / Tugbok National High School",
     "phonePrimary": "(082) 293-1177",
-    "mobile": "0998 598 7063",
+    "mobile": "0998-598-7072",
     "is24Hours": true,
     "servicesOrCoverage": "Coverage: Tugbok proper, Mintal, Sto. Niño, Tacunan, Bago Oshiro, UP Mindanao campus zone",
     "recommendedJeeps": [
@@ -630,8 +633,8 @@ export const DAVAO_POLICE_LOCATIONS: EmergencyLocation[] = [
     "lat": 7.189404,
     "lng": 125.452332,
     "nearestLandmark": "Calinan Public Market / Calinan District Hall / Gaisano Grand Calinan",
-    "phonePrimary": "(082) 295-0100",
-    "mobile": "0998 598 7064",
+    "phonePrimary": "(082) 295-0119",
+    "mobile": "0998-598-7074",
     "is24Hours": true,
     "servicesOrCoverage": "Coverage: Calinan proper, Wangan, Subasta, Riverside, Sirib, Tamayong",
     "recommendedJeeps": [
@@ -651,8 +654,8 @@ export const DAVAO_POLICE_LOCATIONS: EmergencyLocation[] = [
     "lat": 7.172144,
     "lng": 125.403163,
     "nearestLandmark": "Baguio District Hall / Malagos Garden Resort / Philippine Eagle Center",
-    "phonePrimary": "(082) 295-0211",
-    "mobile": "0998 598 7065",
+    "phonePrimary": "0998-598-7076",
+    "mobile": "0933-850-1708",
     "is24Hours": true,
     "servicesOrCoverage": "Coverage: Baguio district, Malagos eco-tourism zone, Gumalang, Tawan-tawan, Cadalian",
     "recommendedJeeps": [
@@ -671,8 +674,8 @@ export const DAVAO_POLICE_LOCATIONS: EmergencyLocation[] = [
     "lat": 7.404091,
     "lng": 125.25414,
     "nearestLandmark": "Marahan Public Market / BuDa Highway Corridor",
-    "phonePrimary": "(082) 284-0010",
-    "mobile": "0998 598 7066",
+    "phonePrimary": "(082) 287-3763",
+    "mobile": "0998-598-7079",
     "is24Hours": true,
     "servicesOrCoverage": "Coverage: Marilog district, BuDa mountain highway, Baganihan, Datu Salumay, Salaysay",
     "recommendedJeeps": [
@@ -691,8 +694,8 @@ export const DAVAO_POLICE_LOCATIONS: EmergencyLocation[] = [
     "lat": 7.141374,
     "lng": 125.479901,
     "nearestLandmark": "Los Amigos Barangay Hall / BFAR Regional Station / Los Amigos Bridge",
-    "phonePrimary": "(082) 293-0188",
-    "mobile": "0998 598 7075",
+    "phonePrimary": "(082) 282-8761",
+    "mobile": "0920-744-4000",
     "is24Hours": true,
     "servicesOrCoverage": "Coverage: Los Amigos, Biao Escuela, Biao Guianga, Angalan, New Valencia",
     "recommendedJeeps": [
@@ -713,7 +716,6 @@ export const DAVAO_POLICE_LOCATIONS: EmergencyLocation[] = [
     "lng": 125.452042,
     "nearestLandmark": "Calinan District Hall / PS10 Calinan / Calinan Fire Station",
     "phonePrimary": "911",
-    "phoneAlt": "(082) 295-0911",
     "is24Hours": true,
     "servicesOrCoverage": "Agricultural highlands medical evacuation, highway accident rescue for West Davao district",
     "recommendedJeeps": [
@@ -732,13 +734,14 @@ export const DAVAO_POLICE_LOCATIONS: EmergencyLocation[] = [
     "lat": 7.205351,
     "lng": 125.441901,
     "nearestLandmark": "Lacson Overpass / Bukidnon Highway Border Gateway",
-    "phonePrimary": "(082) 295-0300",
+    "phonePrimary": "(082) 285-0911",
     "is24Hours": true,
     "servicesOrCoverage": "24/7 Security inspection point for buses, trucks, and private vehicles coming from Bukidnon/CDO",
     "recommendedJeeps": [
       "calinan-cityhall",
       "buda-calinan"
-    ]
+    ],
+    "mobile": "0917-131-4333"
   }
 ];
 
@@ -757,7 +760,6 @@ export const DAVAO_HOSPITAL_LOCATIONS: EmergencyLocation[] = [
     "nearestLandmark": "SPMC Main Gate / Bajada Flyover / SM Lanang",
     "phonePrimary": "(082) 227-2731",
     "phoneAlt": "(082) 221-7029",
-    "mobile": "0922 858 2900",
     "is24Hours": true,
     "isApex": true,
     "servicesOrCoverage": "24/7 Emergency & Trauma, Heart Institute, Cancer Center, Burn Unit, ICU, Blood Bank",
@@ -830,15 +832,15 @@ export const DAVAO_HOSPITAL_LOCATIONS: EmergencyLocation[] = [
     "lat": 7.073967,
     "lng": 125.598352,
     "nearestLandmark": "Brokenshire College / Father Selga St. / Bankerohan Bridge",
-    "phonePrimary": "(082) 221-4456",
-    "phoneAlt": "(082) 305-3170",
+    "phonePrimary": "(082) 282-1908",
     "is24Hours": true,
     "isApex": true,
     "servicesOrCoverage": "24/7 Emergency, In-vitro Fertilization, Neuro-surgery, Physical Rehab, Cancer Institute",
     "recommendedJeeps": [
       "route-10",
       "bankerohan-cityhall"
-    ]
+    ],
+    "mobile": "0917-326-2262"
   },
   {
     "id": "mdmrc-hospital",
@@ -875,8 +877,8 @@ export const DAVAO_HOSPITAL_LOCATIONS: EmergencyLocation[] = [
     "lat": 7.085121,
     "lng": 125.607071,
     "nearestLandmark": "DMSF College / Victoria Plaza / Ladislawa Village Gate",
-    "phonePrimary": "(082) 305-4100",
-    "phoneAlt": "(082) 226-8800",
+    "phonePrimary": "(082) 227-9330",
+    "phoneAlt": "(082) 227-9331",
     "is24Hours": true,
     "servicesOrCoverage": "24/7 Emergency Room, Pediatric Critical Care, OB-GYN, Internal Medicine, Surgery",
     "recommendedJeeps": [
@@ -919,14 +921,16 @@ export const DAVAO_HOSPITAL_LOCATIONS: EmergencyLocation[] = [
     "lat": 7.076417,
     "lng": 125.625278,
     "nearestLandmark": "Agdao Public Market / Sta. Ana Pier / Assumption Parish",
-    "phonePrimary": "(082) 222-2977",
+    "phonePrimary": "(082) 305-7914",
     "is24Hours": true,
     "servicesOrCoverage": "24/7 Emergency Room, Cooperative Health Care, Surgery, Dialysis, Diagnostic Lab",
     "recommendedJeeps": [
       "route-1",
       "route-2",
       "sasa-cabaguio"
-    ]
+    ],
+    "phoneAlt": "(082) 227-8610",
+    "mobile": "0981-084-4719"
   },
   {
     "id": "seamens-hospital",
@@ -940,13 +944,14 @@ export const DAVAO_HOSPITAL_LOCATIONS: EmergencyLocation[] = [
     "lat": 7.094822,
     "lng": 125.63774,
     "nearestLandmark": "Agdao Flyover / R. Castillo Commercial Corridor / Philippine Ports Authority",
-    "phonePrimary": "(082) 234-8070",
+    "phonePrimary": "(082) 234-8266",
     "is24Hours": true,
     "servicesOrCoverage": "Emergency Care, Outpatient Clinics, Surgical Wing, Maritime Medical Certification",
     "recommendedJeeps": [
       "sasa-cabaguio",
       "tibungco-castillo"
-    ]
+    ],
+    "phoneAlt": "(082) 285-6215"
   },
   {
     "id": "alterado-hospital",
@@ -960,13 +965,15 @@ export const DAVAO_HOSPITAL_LOCATIONS: EmergencyLocation[] = [
     "lat": 7.086929,
     "lng": 125.632045,
     "nearestLandmark": "R. Castillo St. / Agdao Flea Market / Holy Cross of Agdao",
-    "phonePrimary": "(082) 221-4191",
+    "phonePrimary": "(082) 224-3022",
     "is24Hours": true,
     "servicesOrCoverage": "24/7 Emergency Room, Maternity Care, General Surgery, Pediatrics",
     "recommendedJeeps": [
       "sasa-cabaguio",
       "tibungco-castillo"
-    ]
+    ],
+    "phoneAlt": "(082) 222-3358",
+    "mobile": "0920-828-8087"
   },
   {
     "id": "anda-riverview-hospital",
@@ -1001,7 +1008,7 @@ export const DAVAO_HOSPITAL_LOCATIONS: EmergencyLocation[] = [
     "lat": 7.067862,
     "lng": 125.606525,
     "nearestLandmark": "Davao City Hall Annex / Rizal Park / Pelayo St.",
-    "phonePrimary": "(082) 227-2484",
+    "phonePrimary": "(082) 224-0288",
     "is24Hours": true,
     "servicesOrCoverage": "Urgent Care, Outpatient Diagnostics, Minor Surgical Procedures",
     "recommendedJeeps": [
@@ -1023,14 +1030,15 @@ export const DAVAO_HOSPITAL_LOCATIONS: EmergencyLocation[] = [
     "lng": 125.609329,
     "nearestLandmark": "Davao City Hall / Osmeña Park / San Pedro Cathedral",
     "phonePrimary": "(082) 224-2111",
-    "is24Hours": true,
-    "servicesOrCoverage": "Free Student Consultations, Animal Bite Treatment Center, Vaccinations, Chest Clinic, Public Health Desk",
+    "is24Hours": false,
+    "servicesOrCoverage": "Weekday Public Health Desk (Mon-Fri 8AM-5PM): Consultations, Animal Bite Treatment Center, Vaccinations. For 24/7 emergencies, call 911 or SPMC.",
     "recommendedJeeps": [
       "matina-sanpedro",
       "route-2",
       "route-4",
       "route-10"
-    ]
+    ],
+    "mobile": "0926-686-1531"
   },
   {
     "id": "adventist-hospital-davao",
@@ -1089,7 +1097,7 @@ export const DAVAO_HOSPITAL_LOCATIONS: EmergencyLocation[] = [
     "lat": 7.060207,
     "lng": 125.583177,
     "nearestLandmark": "Matina Crossing Flyover / Centerpoint Plaza / GSIS Davao Office",
-    "phonePrimary": "(082) 297-4100",
+    "phonePrimary": "(082) 297-2499",
     "is24Hours": true,
     "servicesOrCoverage": "Emergency Primary Care, Dialysis Center, Physical Therapy, Diagnostic Imaging, Laboratory",
     "recommendedJeeps": [
@@ -1097,7 +1105,8 @@ export const DAVAO_HOSPITAL_LOCATIONS: EmergencyLocation[] = [
       "route-4",
       "bangkal-cityhall",
       "toril-cityhall"
-    ]
+    ],
+    "phoneAlt": "(082) 297-2500"
   },
   {
     "id": "davao-mediquest-hospital",
@@ -1111,7 +1120,7 @@ export const DAVAO_HOSPITAL_LOCATIONS: EmergencyLocation[] = [
     "lat": 7.011437,
     "lng": 125.489575,
     "nearestLandmark": "Lizada Public Market / GMall Toril / Toril Highway Overpass",
-    "phonePrimary": "(082) 291-0222",
+    "phonePrimary": "(082) 291-0229",
     "is24Hours": true,
     "servicesOrCoverage": "24/7 Emergency Room, OB-GYN, Pediatric Medicine, General Surgery, Ultrasound",
     "recommendedJeeps": [
@@ -1132,13 +1141,15 @@ export const DAVAO_HOSPITAL_LOCATIONS: EmergencyLocation[] = [
     "lat": 7.023591,
     "lng": 125.501635,
     "nearestLandmark": "Crossing Bayabas / Km. 14 MacArthur Highway, Toril",
-    "phonePrimary": "(082) 291-1122",
+    "phonePrimary": "(082) 291-4188",
     "is24Hours": true,
     "servicesOrCoverage": "24/7 ER, Diagnostic Laboratory, Pharmacy, Inpatient Wards",
     "recommendedJeeps": [
       "toril-cityhall",
       "toril-roxas"
-    ]
+    ],
+    "phoneAlt": "(082) 227-3036",
+    "mobile": "0917-633-1064"
   },
   {
     "id": "st-felix-medical",
@@ -1152,7 +1163,7 @@ export const DAVAO_HOSPITAL_LOCATIONS: EmergencyLocation[] = [
     "lat": 7.044879,
     "lng": 125.532354,
     "nearestLandmark": "Catotal Subdivision / MacArthur Highway / Bago Aplaya Beach",
-    "phonePrimary": "(082) 298-0111",
+    "phonePrimary": "(082) 297-4256",
     "is24Hours": true,
     "servicesOrCoverage": "24/7 Emergency Clinic, Maternal Healthcare, Pediatric Outpatient",
     "recommendedJeeps": [
@@ -1206,7 +1217,7 @@ export const DAVAO_HOSPITAL_LOCATIONS: EmergencyLocation[] = [
     "id": "toril-district-health",
     "name": "Toril District Health Center",
     "type": "hospital",
-    "typeLabel": "Public District Health & Emergency Lying-In",
+    "typeLabel": "Public District Health Center",
     "stationCode": "Toril Health",
     "sector": "South Davao (Talomo / Toril)",
     "address": "Toril District Hall Compound, Agton St., Toril, Davao City",
@@ -1214,13 +1225,14 @@ export const DAVAO_HOSPITAL_LOCATIONS: EmergencyLocation[] = [
     "lat": 7.01982,
     "lng": 125.497325,
     "nearestLandmark": "Central 911 Toril Substation / Toril District Hall / PS8 Toril",
-    "phonePrimary": "(082) 291-0188",
-    "is24Hours": true,
-    "servicesOrCoverage": "Free Municipal Primary Care, 24/7 Lying-in Maternity Clinic, Rabies Post-Exposure Desk",
+    "phonePrimary": "(082) 296-4578",
+    "is24Hours": false,
+    "servicesOrCoverage": "Weekday Health Center (Mon-Fri 8AM-5PM): Outpatient care, Birthing Home, Rabies ABTC. Not a 24/7 ER; dial 911 for urgent emergencies.",
     "recommendedJeeps": [
       "toril-cityhall",
       "toril-roxas"
-    ]
+    ],
+    "phoneAlt": "(082) 224-1180"
   },
   {
     "id": "lanang-premiere-doctors",
@@ -1234,7 +1246,7 @@ export const DAVAO_HOSPITAL_LOCATIONS: EmergencyLocation[] = [
     "lat": 7.097387,
     "lng": 125.633069,
     "nearestLandmark": "SM Lanang Premier / Megaworld Davao Park District / Grand Regal Hotel",
-    "phonePrimary": "(082) 285-0000",
+    "phonePrimary": "(082) 295-7676",
     "is24Hours": true,
     "isApex": true,
     "servicesOrCoverage": "24/7 Emergency Room, Critical Care, Intensive Coronary Care Unit, Advanced Surgery",
@@ -1243,7 +1255,8 @@ export const DAVAO_HOSPITAL_LOCATIONS: EmergencyLocation[] = [
       "sasa-cabaguio",
       "tibungco-castillo",
       "buhangin-bajao"
-    ]
+    ],
+    "phoneAlt": "(082) 295-6767"
   },
   {
     "id": "tebow-cure-hospital",
@@ -1257,14 +1270,16 @@ export const DAVAO_HOSPITAL_LOCATIONS: EmergencyLocation[] = [
     "lat": 7.099357,
     "lng": 125.62723,
     "nearestLandmark": "Banawe St. / Grand Regal Hotel / SM Lanang",
-    "phonePrimary": "(082) 300-5345",
+    "phonePrimary": "(082) 224-6048",
     "is24Hours": true,
     "servicesOrCoverage": "Pediatric orthopedic surgery, cleft lip correction, clubfoot treatment, child surgical rehab",
     "recommendedJeeps": [
       "panacan-sm",
       "sasa-cabaguio",
       "tibungco-castillo"
-    ]
+    ],
+    "phoneAlt": "(082) 299-0217",
+    "mobile": "0963-769-6292"
   },
   {
     "id": "camp-panacan-hospital",
@@ -1278,13 +1293,15 @@ export const DAVAO_HOSPITAL_LOCATIONS: EmergencyLocation[] = [
     "lat": 7.153345,
     "lng": 125.662104,
     "nearestLandmark": "Eastern Mindanao Command (EastMinCom) Gate / Panacan Depot",
-    "phonePrimary": "(082) 233-1400",
+    "phonePrimary": "(082) 234-4166",
     "is24Hours": true,
     "servicesOrCoverage": "Armed forces military emergency, civilian highway trauma admissions, general surgery",
     "recommendedJeeps": [
       "panacan-sm",
       "tibungco-castillo"
-    ]
+    ],
+    "phoneAlt": "(082) 227-4673",
+    "mobile": "0928-337-0296"
   },
   {
     "id": "specialists-primary-ilang",
@@ -1298,20 +1315,21 @@ export const DAVAO_HOSPITAL_LOCATIONS: EmergencyLocation[] = [
     "lat": 7.186099,
     "lng": 125.650003,
     "nearestLandmark": "Ilang Elementary School / Holcim Port / Maharlika Highway",
-    "phonePrimary": "(082) 238-1200",
+    "phonePrimary": "(082) 233-6974",
     "is24Hours": true,
     "servicesOrCoverage": "24/7 Industrial Trauma Emergency, Occupational Medicine, Inpatient Wards, Diagnostics",
     "recommendedJeeps": [
       "tibungco-castillo",
       "panacan-sm",
       "bunawan-cityhall"
-    ]
+    ],
+    "mobile": "0955-882-4136"
   },
   {
     "id": "bunawan-district-health",
     "name": "Bunawan District Health Center",
     "type": "hospital",
-    "typeLabel": "Public District Health & Emergency Lying-in",
+    "typeLabel": "Public District Health Center",
     "stationCode": "Bunawan Health",
     "sector": "North Davao (Buhangin / Bunawan)",
     "address": "Maharlika Highway, near Bunawan District Hall, Bunawan, Davao City",
@@ -1319,9 +1337,9 @@ export const DAVAO_HOSPITAL_LOCATIONS: EmergencyLocation[] = [
     "lat": 7.235852,
     "lng": 125.642588,
     "nearestLandmark": "Bunawan District Hall / PS6 Bunawan Police Station / Bunawan Public Market",
-    "phonePrimary": "(082) 236-0155",
-    "is24Hours": true,
-    "servicesOrCoverage": "24/7 Emergency primary triage, maternal labor room, rabies vaccination, communicable disease unit",
+    "phonePrimary": "(082) 236-0070",
+    "is24Hours": false,
+    "servicesOrCoverage": "Weekday Health Center (Mon-Fri 8AM-5PM): General consultations, lab, immunizations. Not a 24/7 ER; dial 911 for urgent emergencies.",
     "recommendedJeeps": [
       "tibungco-castillo",
       "bunawan-cityhall"
@@ -1339,12 +1357,13 @@ export const DAVAO_HOSPITAL_LOCATIONS: EmergencyLocation[] = [
     "lat": 7.373062,
     "lng": 125.49709,
     "nearestLandmark": "Paquibato Proper Barangay Hall / Paquibato Covered Court",
-    "phonePrimary": "(082) 284-1100",
+    "phonePrimary": "0905-246-0232",
     "is24Hours": true,
     "servicesOrCoverage": "Indigenous peoples emergency care, anti-venom supply, maternity lying-in, highland triage",
     "recommendedJeeps": [
       "paquibato-calinan"
-    ]
+    ],
+    "phoneAlt": "(082) 241-1000"
   },
   {
     "id": "spmc-ipbm",
@@ -1353,20 +1372,22 @@ export const DAVAO_HOSPITAL_LOCATIONS: EmergencyLocation[] = [
     "typeLabel": "Specialized National Mental Health Facility",
     "stationCode": "SPMC IPBM",
     "sector": "Poblacion / Downtown",
-    "address": "Claveria St. / J.P. Laurel Ave., Bajada, Davao City",
-    "area": "Bajada / SPMC Campus",
+    "address": "C.M. Recto St. (Claveria) / SPMC Psychiatric Complex, Poblacion, Davao City",
+    "area": "Claveria / C.M. Recto",
     "lat": 7.075931,
     "lng": 125.613277,
-    "nearestLandmark": "SPMC Main Complex / GMall Bajada / Redemptorist Church",
-    "phonePrimary": "(082) 227-2731",
+    "nearestLandmark": "C.M. Recto Ave. (Claveria) / Aldevinco / AdDU Jacinto",
+    "phonePrimary": "(082) 227-1513",
     "is24Hours": true,
-    "servicesOrCoverage": "24/7 Psychiatric emergency, crisis hotline intervention, acute behavioral inpatient care",
+    "servicesOrCoverage": "24/7 Psychiatric emergency, crisis hotline intervention (Globe: 0945-292-2333), acute behavioral inpatient care",
     "recommendedJeeps": [
       "route-4",
       "route-10",
       "sasa-cabaguio",
       "panacan-sm"
-    ]
+    ],
+    "phoneAlt": "(082) 227-2731",
+    "mobile": "0947-388-5431"
   },
   {
     "id": "davao-rehab-bago-oshiro",
@@ -1399,7 +1420,7 @@ export const DAVAO_HOSPITAL_LOCATIONS: EmergencyLocation[] = [
     "lat": 7.089158,
     "lng": 125.504817,
     "nearestLandmark": "Mintal Public Market / UP Mindanao Junction / San Jose Parish",
-    "phonePrimary": "(082) 293-0177",
+    "phonePrimary": "(082) 293-0236",
     "is24Hours": true,
     "servicesOrCoverage": "24/7 Emergency Room, OB-GYN, Pediatric Clinic, Ultrasound, Pharmacy",
     "recommendedJeeps": [
@@ -1411,7 +1432,7 @@ export const DAVAO_HOSPITAL_LOCATIONS: EmergencyLocation[] = [
     "id": "tugbok-district-health",
     "name": "Tugbok District Health Center",
     "type": "hospital",
-    "typeLabel": "Public District Health & Emergency Lying-In",
+    "typeLabel": "Public District Health Center",
     "stationCode": "Tugbok Health",
     "sector": "West Davao (Tugbok / Calinan / Marilog)",
     "address": "Davao-Bukidnon Highway, Barangay Tugbok Proper, Davao City",
@@ -1419,13 +1440,14 @@ export const DAVAO_HOSPITAL_LOCATIONS: EmergencyLocation[] = [
     "lat": 7.109909,
     "lng": 125.484302,
     "nearestLandmark": "PS9 Tugbok Police Station / Tugbok District Hall / Tugbok Market",
-    "phonePrimary": "(082) 293-0211",
-    "is24Hours": true,
-    "servicesOrCoverage": "24/7 Emergency First Response, Maternal Delivery, Animal Bite Treatment Center, Immunizations",
+    "phonePrimary": "(082) 291-7124",
+    "is24Hours": false,
+    "servicesOrCoverage": "Weekday Health Center (Mon-Fri 8AM-5PM): Outpatient clinics, Animal Bite Treatment Center, immunizations. Not a 24/7 ER; dial 911 for urgent emergencies.",
     "recommendedJeeps": [
       "mintal-cityhall",
       "calinan-cityhall"
-    ]
+    ],
+    "mobile": "0926-686-1531"
   },
   {
     "id": "isaac-robillo-hospital",
@@ -1451,7 +1473,7 @@ export const DAVAO_HOSPITAL_LOCATIONS: EmergencyLocation[] = [
     "id": "calinan-district-health",
     "name": "Calinan District Health Center & Lying-in Clinic",
     "type": "hospital",
-    "typeLabel": "Public District Health & Emergency Lying-In",
+    "typeLabel": "Public District Health Center",
     "stationCode": "Calinan Health",
     "sector": "West Davao (Tugbok / Calinan / Marilog)",
     "address": "Roman Diaz St., Calinan District Proper, Davao City",
@@ -1459,12 +1481,13 @@ export const DAVAO_HOSPITAL_LOCATIONS: EmergencyLocation[] = [
     "lat": 7.189179,
     "lng": 125.460469,
     "nearestLandmark": "Central 911 Calinan EAC / PS10 Calinan Police Station / Calinan Market",
-    "phonePrimary": "(082) 295-0144",
-    "is24Hours": true,
-    "servicesOrCoverage": "24/7 Emergency First Response, Maternal Delivery, Rabies Vaccine Clinic, Public Outpatient",
+    "phonePrimary": "(082) 298-8002",
+    "is24Hours": false,
+    "servicesOrCoverage": "Weekday Health Center (Mon-Fri 8AM-5PM): Outpatient consultations, TB-DOTS, Rabies ABTC. Not a 24/7 ER; dial 911 for urgent emergencies.",
     "recommendedJeeps": [
       "calinan-cityhall"
-    ]
+    ],
+    "mobile": "0949-820-1429"
   },
   {
     "id": "marilog-district-hospital",
@@ -1478,7 +1501,7 @@ export const DAVAO_HOSPITAL_LOCATIONS: EmergencyLocation[] = [
     "lat": 7.328764,
     "lng": 125.295931,
     "nearestLandmark": "Marahan Public Market / PS12 Marilog Police Station / BuDa Highway",
-    "phonePrimary": "(082) 284-1299",
+    "phonePrimary": "(082) 296-4562",
     "is24Hours": true,
     "servicesOrCoverage": "Highland highway trauma triage, emergency snakebite & animal bite center, indigenous health desk",
     "recommendedJeeps": [
