@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { Capacitor } from '@capacitor/core';
 import { 
   ArrowLeft,
   User, 
@@ -55,7 +54,8 @@ import {
   ExternalLink,
   Bot,
   CloudSun,
-  QrCode
+  QrCode,
+  Mail
 } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { LegalModal } from '../common/LegalModal';
@@ -75,7 +75,28 @@ import {
   autoSyncCurrentStateToOverlay 
 } from '../../services/eagleOverlayService';
 import { flushPendingSync } from '../../services/taskSyncService';
-import { StudentAuthSession, signInWithGoogle, signOutUser, rollbackFailedAuth, setOnboardingCompleted, saveSession, getSavedSession, setDeferredGuestChoicePending } from '../../services/authService';
+import {
+  StudentAuthSession,
+  signInWithGoogle,
+  signOutUser,
+  rollbackFailedAuth,
+  setOnboardingCompleted,
+  saveSession,
+  getSavedSession,
+  setDeferredGuestChoicePending,
+  checkUserHasFirebasePassword
+} from '../../services/authService';
+import { isAndroidNative, isIosDevice, isStandalonePwa } from '../../utils/platform';
+import { useIosEdgeSwipeBack } from '../../hooks/useIosEdgeSwipeBack';
+import {
+  getOfflineTransitPackStatus,
+  downloadOfflineTransitPack,
+  clearOfflineTransitPack
+} from '../../services/pwaLifecycle';
+import { EmailAuthModal } from '../auth/EmailAuthModal';
+import { ChangePasswordModal } from '../auth/ChangePasswordModal';
+import { IosInstallGuideModal } from '../pwa/IosInstallGuideModal';
+import { PushReminderOptInCard } from '../pwa/PushReminderOptInCard';
 import { 
   checkUsernameAvailable, 
   updateUsername, 
@@ -298,6 +319,34 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [isImportModalOpen, setIsImportModalOpen] = useState<boolean>(false);
   const [isNotifSettingsModalOpen, setIsNotifSettingsModalOpen] = useState<boolean>(false);
   const [resetSuccessToast, setResetSuccessToast] = useState<boolean>(false);
+  const [isEmailAuthOpen, setIsEmailAuthOpen] = useState<boolean>(false);
+  const [isChangePasswordOpen, setIsChangePasswordOpen] = useState<boolean>(false);
+  const [hasAccountPassword, setHasAccountPassword] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('skwela_password_set') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [passwordSuccessToast, setPasswordSuccessToast] = useState<string | null>(null);
+  const [isIosInstallGuideOpen, setIsIosInstallGuideOpen] = useState<boolean>(false);
+
+  const [transitPackStatus, setTransitPackStatus] = useState<{
+    installed: boolean;
+    cachedFiles: number;
+    totalFiles: number;
+    totalBytes: number;
+    lastUpdatedAt: string | null;
+  } | null>(null);
+  const [transitPackProgress, setTransitPackProgress] = useState<{
+    completed: number;
+    total: number;
+    currentAsset: string;
+    bytesLoaded: number;
+    percent: number;
+  } | null>(null);
+  const [isDownloadingTransitPack, setIsDownloadingTransitPack] = useState<boolean>(false);
+  const [transitPackFeedback, setTransitPackFeedback] = useState<string | null>(null);
 
   // Eagle Floating Bubble State
   const [eagleOverlayEnabled, setEagleOverlayEnabled] = useState<boolean>(() => {
@@ -308,6 +357,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
   // Check overlay state & task metrics
   const checkPerm = useCallback(async () => {
+    if (!isAndroidNative()) return;
     const state = await getNativeOverlayState();
     setIsOverlayPermGranted(state.granted);
     if (!pendingOverlayEnableRef.current) {
@@ -315,6 +365,26 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       setEagleOverlayEnabledPref(state.enabled);
     }
   }, []);
+
+  const refreshTransitPackStatus = useCallback(async () => {
+    if (isAndroidNative()) return;
+    try {
+      const status = await getOfflineTransitPackStatus();
+      setTransitPackStatus(status);
+    } catch (_) {}
+  }, []);
+
+  useEffect(() => {
+    if (userSession.isLoggedIn) {
+      checkUserHasFirebasePassword().then(setHasAccountPassword).catch(() => {});
+    } else {
+      setHasAccountPassword(false);
+    }
+  }, [userSession.isLoggedIn, userSession.uid]);
+
+  useEffect(() => {
+    refreshTransitPackStatus();
+  }, [refreshTransitPackStatus]);
 
   const refreshTaskMetrics = useCallback(async () => {
     try {
@@ -462,13 +532,17 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     isNotifSettingsModalOpen ||
     isAccountLinkSyncModalOpen ||
     isEditProfileOpen ||
-    isDeleteModalOpen
+    isDeleteModalOpen ||
+    isEmailAuthOpen ||
+    isChangePasswordOpen ||
+    isIosInstallGuideOpen
   );
 
   useBodyScrollLock(isAnyModalActive);
 
   // Re-sync overlay state when returning from Android System Settings or after bubble dismissal
   useEffect(() => {
+    if (!isAndroidNative()) return;
     const handleCheckOverlay = async () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       const state = await getNativeOverlayState();
@@ -546,8 +620,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       try {
         const notifGranted = await checkNotificationPermission();
         setHasNotificationPermission(notifGranted);
-        const battExempt = await isBatteryExemptionActive();
-        setIsBatteryOptimizedExempt(battExempt);
+        if (isAndroidNative()) {
+          const battExempt = await isBatteryExemptionActive();
+          setIsBatteryOptimizedExempt(battExempt);
+        }
       } catch (_) {}
     };
     checkPerms();
@@ -827,6 +903,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [liveUserRecord, setLiveUserRecord] = useState<UserAccountRecord | null>(null);
   const [legalModalTab, setLegalModalTab] = useState<'terms' | 'privacy' | null>(null);
 
+  // iOS PWA 24px left-edge swipe back across Settings & subviews
+  useIosEdgeSwipeBack({
+    enabled: !isAnyModalActive && !legalModalTab && !isThemeQrOpen && !pendingInstallThemeId,
+    onBack: activeCategory !== null ? () => setActiveCategory(null) : onBack
+  });
+
   useEffect(() => {
     const clean = newUsernameInput.trim().toLowerCase();
     if (!clean || clean === (userSession.username || '').toLowerCase()) {
@@ -882,6 +964,96 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     }
   }, []);
 
+  const resolvePostAuthLogin = useCallback(async (
+    authSession: StudentAuthSession,
+    prevSessionBeforeLogin: StudentAuthSession,
+    isFromGuest: boolean
+  ): Promise<void> => {
+    const checkResult = await checkExistingUserDetailed(authSession.uid || '', authSession.email || '');
+    if (checkResult.state === 'NETWORK_OR_DB_ERROR') {
+      await rollbackFailedAuth(prevSessionBeforeLogin);
+      if (isFromGuest && hasPendingGuestSnapshot()) {
+        await restorePendingGuestDataToDexie({ markPendingForSync: false }).catch(() => {});
+        clearPendingGuestData();
+      }
+      setLoginErrorToast(checkResult.error || 'Could not reach server to verify account. Check your connection and try again.');
+      setTimeout(() => setLoginErrorToast(null), 4000);
+      return;
+    }
+
+    const existingCloud = checkResult.user;
+    let hydratedCloudScheduleCount = 0;
+    try {
+      hydratedCloudScheduleCount = await db.schedules.count();
+    } catch (_) {}
+
+    const hasCloudData = Boolean(
+      existingCloud &&
+      (checkResult.state === 'PROFILE_COMPLETE' ||
+       checkResult.isReturningAccount ||
+       existingCloud.isSetupComplete ||
+       (existingCloud.username && existingCloud.username.trim().length > 0 && !/^student_[a-f0-9]{6,16}$/i.test(existingCloud.username.trim())) ||
+       (existingCloud.displayName && existingCloud.displayName.trim().length > 0 && existingCloud.displayName !== 'Davao Student' && existingCloud.displayName !== 'Student') ||
+       hydratedCloudScheduleCount > 0)
+    );
+
+    if (isFromGuest) {
+      const guestCounts = getPendingGuestDataCounts();
+      setPendingGuestCounts(guestCounts);
+      setPendingGuestSessionSnapshot(prevSessionBeforeLogin);
+      setPendingGoogleSession(authSession);
+
+      if (hasCloudData && existingCloud) {
+        setPendingCloudUser(existingCloud);
+        setAccountLinkMode('existing-account');
+      } else {
+        setPendingCloudUser(null);
+        setAccountLinkMode('new-account');
+      }
+      setIsAccountLinkSyncModalOpen(true);
+      return;
+    }
+
+    setDeferredGuestChoicePending(false);
+    if (hasCloudData && existingCloud) {
+      clearPendingGuestData();
+      await syncCloudDataBiDirectional();
+      const restoredSession: StudentAuthSession = {
+        isLoggedIn: true,
+        uid: existingCloud.uid || authSession.uid,
+        name: existingCloud.displayName || authSession.name,
+        username: existingCloud.username || authSession.username,
+        email: existingCloud.email || authSession.email,
+        avatar: existingCloud.avatar || authSession.avatar,
+        campusId: existingCloud.campusId || userSession.campusId,
+        course: existingCloud.course || userSession.course || 'Enrolled Student',
+        yearLevel: existingCloud.yearLevel || userSession.yearLevel || 'College Student',
+        role: existingCloud.role || 'student',
+        age: existingCloud.age,
+        gender: existingCloud.gender
+      };
+      saveSession(restoredSession);
+      saveLocalUserRecord(existingCloud);
+      setOnboardingCompleted(true);
+      sessionStorage.setItem('skwela_session_checked', 'true');
+      onUpdateSession(restoredSession);
+      return;
+    }
+
+    const merged: StudentAuthSession = {
+      ...authSession,
+      campusId: userSession.campusId,
+      course: userSession.course || 'Enrolled Student',
+      yearLevel: userSession.yearLevel || 'College Student',
+      studentId: userSession.studentId || ''
+    };
+    saveSession(merged);
+    setOnboardingCompleted(true);
+    await saveUserProfile(merged);
+    await syncLocalDataToCloud(merged);
+    onUpdateSession(merged);
+  }, [onUpdateSession, userSession.campusId, userSession.course, userSession.studentId, userSession.yearLevel]);
+
   const handleGoogleLogin = async () => {
     setIsLoggingIn(true);
     showProcessing('Authenticating • Please wait', 'Connecting securely to SkwelaDabaw cloud');
@@ -899,93 +1071,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         return;
       }
 
-      // Check if this Google account already exists in MySQL
-      const checkResult = await checkExistingUserDetailed(googleSession.uid || '', googleSession.email || '');
-      if (checkResult.state === 'NETWORK_OR_DB_ERROR') {
-        await rollbackFailedAuth(prevSessionBeforeLogin);
-        if (isFromGuest && hasPendingGuestSnapshot()) {
-          await restorePendingGuestDataToDexie({ markPendingForSync: false }).catch(() => {});
-          clearPendingGuestData();
-        }
-        setLoginErrorToast(checkResult.error || 'Could not reach server to verify account. Check your connection and try again.');
-        setTimeout(() => setLoginErrorToast(null), 4000);
-        setIsLoggingIn(false);
-        return;
-      }
-
-      const existingCloud = checkResult.user;
-      let hydratedCloudScheduleCount = 0;
-      try {
-        hydratedCloudScheduleCount = await db.schedules.count();
-      } catch (_) {}
-
-      const hasCloudData = Boolean(
-        existingCloud &&
-        (checkResult.state === 'PROFILE_COMPLETE' ||
-         checkResult.isReturningAccount ||
-         existingCloud.isSetupComplete ||
-         (existingCloud.username && existingCloud.username.trim().length > 0 && !/^student_[a-f0-9]{6,16}$/i.test(existingCloud.username.trim())) ||
-         (existingCloud.displayName && existingCloud.displayName.trim().length > 0 && existingCloud.displayName !== 'Davao Student' && existingCloud.displayName !== 'Student') ||
-         hydratedCloudScheduleCount > 0)
-      );
-
-      if (isFromGuest) {
-        const guestCounts = getPendingGuestDataCounts();
-        setPendingGuestCounts(guestCounts);
-        setPendingGuestSessionSnapshot(prevSessionBeforeLogin);
-        setPendingGoogleSession(googleSession);
-
-        if (hasCloudData && existingCloud) {
-          setPendingCloudUser(existingCloud);
-          setAccountLinkMode('existing-account');
-        } else {
-          setPendingCloudUser(null);
-          setAccountLinkMode('new-account');
-        }
-        setIsAccountLinkSyncModalOpen(true);
-        setIsLoggingIn(false);
-        return;
-      }
-
-      setDeferredGuestChoicePending(false);
-      if (hasCloudData && existingCloud) {
-        clearPendingGuestData();
-        await syncCloudDataBiDirectional();
-        const restoredSession: StudentAuthSession = {
-          isLoggedIn: true,
-          uid: existingCloud.uid || googleSession.uid,
-          name: existingCloud.displayName || googleSession.name,
-          username: existingCloud.username || googleSession.username,
-          email: existingCloud.email || googleSession.email,
-          avatar: existingCloud.avatar || googleSession.avatar,
-          campusId: existingCloud.campusId || userSession.campusId,
-          course: existingCloud.course || userSession.course || 'Enrolled Student',
-          yearLevel: existingCloud.yearLevel || userSession.yearLevel || 'College Student',
-          role: existingCloud.role || 'student',
-          age: existingCloud.age,
-          gender: existingCloud.gender
-        };
-        saveSession(restoredSession);
-        saveLocalUserRecord(existingCloud);
-        setOnboardingCompleted(true);
-        sessionStorage.setItem('skwela_session_checked', 'true');
-        onUpdateSession(restoredSession);
-        setIsLoggingIn(false);
-        return;
-      }
-
-      const merged: StudentAuthSession = {
-        ...googleSession,
-        campusId: userSession.campusId,
-        course: userSession.course || 'Enrolled Student',
-        yearLevel: userSession.yearLevel || 'College Student',
-        studentId: userSession.studentId || ''
-      };
-      saveSession(merged);
-      setOnboardingCompleted(true);
-      await saveUserProfile(merged);
-      await syncLocalDataToCloud(merged);
-      onUpdateSession(merged);
+      await resolvePostAuthLogin(googleSession, prevSessionBeforeLogin, isFromGuest);
     } catch (err: any) {
       console.error('Google login error:', err);
       await rollbackFailedAuth(prevSessionBeforeLogin).catch(() => {});
@@ -999,6 +1085,71 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       setIsLoggingIn(false);
       hideProcessing();
     }
+  };
+
+  const handleOpenEmailAuth = () => {
+    setLoginErrorToast(null);
+    prevGuestSessionRef.current = getSavedSession();
+    setIsEmailAuthOpen(true);
+  };
+
+  const handleEmailAuthSuccess = async (emailSession: StudentAuthSession) => {
+    setIsEmailAuthOpen(false);
+    setIsLoggingIn(true);
+    showProcessing('Authenticating • Please wait', 'Syncing your SkwelaDabaw account');
+    const prevSessionBeforeLogin = prevGuestSessionRef.current || getSavedSession();
+    const isFromGuest = !prevSessionBeforeLogin.isLoggedIn;
+    try {
+      await resolvePostAuthLogin(emailSession, prevSessionBeforeLogin, isFromGuest);
+      checkUserHasFirebasePassword().then(setHasAccountPassword).catch(() => {});
+    } catch (err: any) {
+      console.error('Email login error:', err);
+      await rollbackFailedAuth(prevSessionBeforeLogin).catch(() => {});
+      if (isFromGuest && hasPendingGuestSnapshot()) {
+        await restorePendingGuestDataToDexie({ markPendingForSync: false }).catch(() => {});
+        clearPendingGuestData();
+      }
+      setLoginErrorToast(err?.message || 'Email sign-in failed or could not connect.');
+      setTimeout(() => setLoginErrorToast(null), 4000);
+    } finally {
+      setIsLoggingIn(false);
+      hideProcessing();
+    }
+  };
+
+  const handleDownloadTransitPack = async () => {
+    if (isDownloadingTransitPack) return;
+    setIsDownloadingTransitPack(true);
+    setTransitPackFeedback(null);
+    setTransitPackProgress({ completed: 0, total: 1, currentAsset: 'Starting...', bytesLoaded: 0, percent: 0 });
+    try {
+      const nextStatus = await downloadOfflineTransitPack((progress: {
+        completed: number;
+        total: number;
+        currentAsset: string;
+        bytesLoaded: number;
+        percent: number;
+      }) => {
+        setTransitPackProgress(progress);
+      });
+      setTransitPackStatus(nextStatus);
+      setTransitPackFeedback('Offline Transit Pack cached for offline commutes.');
+      setTimeout(() => setTransitPackFeedback(null), 3500);
+    } catch (err: any) {
+      setTransitPackFeedback(err?.message || 'Could not download offline transit pack.');
+      setTimeout(() => setTransitPackFeedback(null), 4000);
+    } finally {
+      setIsDownloadingTransitPack(false);
+    }
+  };
+
+  const handleClearTransitPack = async () => {
+    if (isDownloadingTransitPack) return;
+    await clearOfflineTransitPack().catch(() => {});
+    setTransitPackProgress(null);
+    await refreshTransitPackStatus();
+    setTransitPackFeedback('Offline Transit Pack cache cleared.');
+    setTimeout(() => setTransitPackFeedback(null), 3000);
   };
 
   const handleCancelAccountLink = async () => {
@@ -1476,7 +1627,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveCategory(null)}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-2xl border border-[var(--card-border)] bg-[var(--card-bg)] hover:bg-[var(--nested-bg)] transition-all pressable cursor-pointer shrink-0"
+                className="flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] px-3 py-1.5 rounded-2xl border border-[var(--card-border)] bg-[var(--card-bg)] hover:bg-[var(--nested-bg)] transition-all pressable cursor-pointer shrink-0"
                 title="Back to Settings Menu"
               >
                 <ArrowLeft className="w-4 h-4 text-[var(--text-primary)]" />
@@ -1486,7 +1637,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               <button
                 type="button"
                 onClick={onBack}
-                className="p-2 rounded-2xl border border-[var(--card-border)] bg-[var(--card-bg)] hover:bg-[var(--nested-bg)] transition-all pressable shrink-0 cursor-pointer"
+                className="flex items-center justify-center min-w-[44px] min-h-[44px] p-2 rounded-2xl border border-[var(--card-border)] bg-[var(--card-bg)] hover:bg-[var(--nested-bg)] transition-all pressable shrink-0 cursor-pointer"
                 title="Back to App"
               >
                 <ArrowLeft className="w-5 h-5 text-[var(--text-primary)]" />
@@ -1543,6 +1694,15 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <span className="flex items-center gap-2">
               <Check className="w-4 h-4 text-[#30D158]" />
               <span>{profileSuccessToast}</span>
+            </span>
+          </div>
+        )}
+
+        {passwordSuccessToast && (
+          <div className="p-3.5 rounded-2xl bg-[#282828] border border-[#30D158] text-white font-semibold text-xs flex items-center justify-between animate-fade-in">
+            <span className="flex items-center gap-2">
+              <Check className="w-4 h-4 text-[#30D158]" />
+              <span>{passwordSuccessToast}</span>
             </span>
           </div>
         )}
@@ -1650,7 +1810,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   {[
                     SETTINGS_CATEGORIES.find(c => c.id === 'theme')!,
                     SETTINGS_CATEGORIES.find(c => c.id === 'tap_fx')!,
-                    ...(Capacitor.isNativePlatform() ? [SETTINGS_CATEGORIES.find(c => c.id === 'overlay')!] : [])
+                    ...(isAndroidNative() ? [SETTINGS_CATEGORIES.find(c => c.id === 'overlay')!] : [])
                   ].filter(Boolean).map((cat) => {
                     const Icon = cat.icon;
                     return (
@@ -1680,6 +1840,85 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 </div>
               </div>
 
+              {/* SECTION: WEB & iOS PWA CONTROLS */}
+              {!isAndroidNative() && (
+                <div className="space-y-2">
+                  <div className="text-[11px] font-bold text-[var(--text-secondary)] uppercase tracking-wider px-2">
+                    PWA &amp; Offline Controls
+                  </div>
+                  <div className="rounded-3xl bg-[var(--card-bg)] border border-[var(--card-border)] overflow-hidden divide-y divide-[var(--card-border)] shadow-xs">
+                    <button
+                      type="button"
+                      onClick={() => setActiveCategory('sync')}
+                      className="w-full p-4 flex items-center justify-between gap-3 text-left hover:bg-[var(--nested-bg)] transition-colors pressable cursor-pointer"
+                    >
+                      <div className="flex items-center gap-3.5 min-w-0">
+                        <div className="w-10 h-10 rounded-2xl bg-[var(--nested-bg)] border border-[var(--card-border)] flex items-center justify-center text-[var(--text-primary)] shrink-0">
+                          <Bus className="w-5 h-5" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-sm font-bold text-[var(--text-primary)] truncate">
+                            Offline Transit Pack
+                          </div>
+                          <div className="text-xs text-[var(--text-secondary)] truncate mt-0.5">
+                            {transitPackStatus?.installed
+                              ? `Saved offline (${(transitPackStatus.totalBytes / (1024 * 1024)).toFixed(1)} MB)`
+                              : 'Download jeep routes & campus maps for offline use'}
+                          </div>
+                        </div>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-[var(--text-secondary)] shrink-0" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setActiveCategory('notifications')}
+                      className="w-full p-4 flex items-center justify-between gap-3 text-left hover:bg-[var(--nested-bg)] transition-colors pressable cursor-pointer"
+                    >
+                      <div className="flex items-center gap-3.5 min-w-0">
+                        <div className="w-10 h-10 rounded-2xl bg-[var(--nested-bg)] border border-[var(--card-border)] flex items-center justify-center text-[var(--text-primary)] shrink-0">
+                          <Bell className="w-5 h-5" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-sm font-bold text-[var(--text-primary)] truncate">
+                            Class Reminder Alerts (Web Push)
+                          </div>
+                          <div className="text-xs text-[var(--text-secondary)] truncate mt-0.5">
+                            {isIosDevice() && !isStandalonePwa()
+                              ? 'Add to Home Screen to unlock iOS background alerts'
+                              : 'Manage Web Push alerts before classes start'}
+                          </div>
+                        </div>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-[var(--text-secondary)] shrink-0" />
+                    </button>
+
+                    {isIosDevice() && !isStandalonePwa() && (
+                      <button
+                        type="button"
+                        onClick={() => setIsIosInstallGuideOpen(true)}
+                        className="w-full p-4 flex items-center justify-between gap-3 text-left hover:bg-[var(--nested-bg)] transition-colors pressable cursor-pointer"
+                      >
+                        <div className="flex items-center gap-3.5 min-w-0">
+                          <div className="w-10 h-10 rounded-2xl bg-[var(--nested-bg)] border border-[var(--card-border)] flex items-center justify-center text-[var(--text-primary)] shrink-0">
+                            <Smartphone className="w-5 h-5" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-sm font-bold text-[var(--text-primary)] truncate">
+                              Install App Guide
+                            </div>
+                            <div className="text-xs text-[var(--text-secondary)] truncate mt-0.5">
+                              Add SkwelaDabaw to your iPhone or iPad Home Screen
+                            </div>
+                          </div>
+                        </div>
+                        <ChevronRight className="w-4 h-4 text-[var(--text-secondary)] shrink-0" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
               {/* SECTION: STUDENT TOOLS & SCHEDULE */}
               <div className="space-y-2">
                 <div className="text-[11px] font-bold text-[var(--text-secondary)] uppercase tracking-wider px-2">
@@ -1692,6 +1931,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     SETTINGS_CATEGORIES.find(c => c.id === 'sync')!
                   ].map((cat) => {
                     const Icon = cat.icon;
+                    const description = !isAndroidNative() && cat.id === 'notifications'
+                      ? 'Web push class alerts & weather advisories'
+                      : !isAndroidNative() && cat.id === 'sync'
+                        ? 'Offline transit pack, Dexie tasks & cloud backup'
+                        : cat.description;
                     return (
                       <button
                         key={cat.id}
@@ -1708,7 +1952,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                               {cat.label}
                             </div>
                             <div className="text-xs text-[var(--text-secondary)] truncate mt-0.5">
-                              {cat.description}
+                              {description}
                             </div>
                           </div>
                         </div>
@@ -1797,22 +2041,34 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   </div>
                 </div>
 
-                {/* Google Auth Status Badge / Link Action */}
+                {/* Account Auth Status / Link Actions */}
                 <div className="shrink-0">
                   {!userSession.isLoggedIn ? (
-                    <button
-                      type="button"
-                      onClick={handleGoogleLogin}
-                      disabled={isLoggingIn}
-                      className="w-full sm:w-auto px-4 py-2 rounded-xl bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] font-semibold text-xs shadow-xs pressable flex items-center justify-center gap-2 cursor-pointer"
-                    >
-                      <User className="w-3.5 h-3.5" />
-                      <span>{isLoggingIn ? 'Signing In...' : 'Link Google Account'}</span>
-                    </button>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={handleOpenEmailAuth}
+                        disabled={isLoggingIn}
+                        className="w-full sm:w-auto px-4 py-2 rounded-xl bg-[var(--nested-bg)] border border-[var(--card-border)] hover:border-[var(--card-hover-border)] text-[var(--text-primary)] font-semibold text-xs shadow-xs pressable flex items-center justify-center gap-2 cursor-pointer"
+                      >
+                        <Mail className="w-3.5 h-3.5" />
+                        <span>Continue with Email</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleGoogleLogin}
+                        disabled={isLoggingIn}
+                        className="w-full sm:w-auto px-4 py-2 rounded-xl bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] font-semibold text-xs shadow-xs pressable flex items-center justify-center gap-2 cursor-pointer"
+                      >
+                        <User className="w-3.5 h-3.5" />
+                        <span>{isLoggingIn ? 'Signing In...' : 'Link Google Account'}</span>
+                      </button>
+                    </div>
                   ) : (
                     <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25">
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>Google Account Linked</span>
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate max-w-[200px]">{userSession.email || 'Account Linked'}</span>
                     </span>
                   )}
                 </div>
@@ -1868,6 +2124,17 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   <UserCheck className="w-3.5 h-3.5" />
                   <span>Change Username</span>
                 </button>
+
+                {userSession.isLoggedIn && (
+                  <button
+                    type="button"
+                    onClick={() => setIsChangePasswordOpen(true)}
+                    className="px-4 py-2 rounded-xl bg-[var(--nested-bg)] border border-[var(--card-border)] text-xs font-semibold text-[var(--text-primary)] flex items-center gap-1.5 hover:border-[var(--card-hover-border)] pressable cursor-pointer"
+                  >
+                    <KeyRound className="w-3.5 h-3.5" />
+                    <span>{hasAccountPassword ? 'Change Password' : 'Set Account Password'}</span>
+                  </button>
+                )}
               </div>
             </div>
 
@@ -2443,7 +2710,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         )}
 
         {/* CATEGORY 2: EAGLE FLOATING BUBBLE */}
-        {activeCategory === 'overlay' && (
+        {isAndroidNative() && activeCategory === 'overlay' && (
           <div className="space-y-4 animate-fade-in flex flex-col min-h-[60vh]">
             <div className="text-[11px] font-bold text-[var(--text-secondary)] uppercase tracking-wider px-1">
               Eagle Floating Bubble
@@ -2646,6 +2913,91 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 </button>
               </div>
             </div>
+
+            {/* Offline Transit Pack (Web / iOS PWA) */}
+            {!isAndroidNative() && (
+              <div className="p-5 rounded-3xl bg-[var(--card-bg)] border border-[var(--card-border)] space-y-3">
+                <div>
+                  <h4 className="font-bold text-sm text-[var(--text-primary)] flex items-center gap-2">
+                    <Bus className="w-4 h-4 text-[var(--text-primary)]" />
+                    <span>Offline Transit Pack</span>
+                  </h4>
+                  <p className="text-xs text-[var(--text-secondary)] mt-0.5 leading-relaxed">
+                    Cache Davao City jeepney route geometry, stops, and campus map views for no-signal rides.
+                  </p>
+                </div>
+
+                {transitPackStatus && (
+                  <div className="p-3 rounded-2xl bg-[var(--nested-bg)] border border-[var(--card-border)] flex items-center justify-between gap-3 text-xs">
+                    <span className="font-medium text-[var(--text-primary)]">
+                      {transitPackStatus.installed
+                        ? `Cached offline (${transitPackStatus.cachedFiles}/${transitPackStatus.totalFiles} files)`
+                        : 'Not downloaded yet'}
+                    </span>
+                    {transitPackStatus.totalBytes > 0 && (
+                      <span className="text-[var(--text-secondary)] font-medium shrink-0">
+                        {(transitPackStatus.totalBytes / (1024 * 1024)).toFixed(1)} MB
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {isDownloadingTransitPack && transitPackProgress && (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px] font-medium text-[var(--text-secondary)]">
+                      <span className="truncate">{transitPackProgress.currentAsset}</span>
+                      <span className="shrink-0">{Math.round(transitPackProgress.percent)}%</span>
+                    </div>
+                    <div className="h-2 w-full rounded-full bg-[var(--nested-bg)] overflow-hidden">
+                      <div
+                        className="h-full bg-[var(--btn-primary-bg)] transition-all duration-200"
+                        style={{ width: `${Math.min(100, Math.max(4, transitPackProgress.percent))}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex items-center gap-2.5 flex-wrap pt-1">
+                  <button
+                    type="button"
+                    disabled={isDownloadingTransitPack}
+                    onClick={handleDownloadTransitPack}
+                    className="flex-1 min-w-[180px] py-2.5 px-4 rounded-xl bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-xs font-semibold flex items-center justify-center gap-2 pressable cursor-pointer disabled:opacity-60"
+                  >
+                    {isDownloadingTransitPack ? (
+                      <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                    ) : (
+                      <Download className="w-4 h-4 shrink-0" />
+                    )}
+                    <span>
+                      {isDownloadingTransitPack
+                        ? 'Caching Transit Data...'
+                        : transitPackStatus?.installed
+                          ? 'Refresh Offline Pack'
+                          : 'Download Offline Transit Pack'}
+                    </span>
+                  </button>
+
+                  {transitPackStatus?.installed && (
+                    <button
+                      type="button"
+                      disabled={isDownloadingTransitPack}
+                      onClick={handleClearTransitPack}
+                      className="py-2.5 px-3.5 rounded-xl bg-[var(--nested-bg)] border border-[var(--card-border)] text-xs font-semibold text-[var(--text-primary)] flex items-center justify-center gap-1.5 hover:border-[var(--card-hover-border)] pressable cursor-pointer disabled:opacity-60"
+                    >
+                      <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>Clear</span>
+                    </button>
+                  )}
+                </div>
+
+                {transitPackFeedback && (
+                  <div className="text-xs font-medium text-[var(--text-primary)] animate-fade-in">
+                    {transitPackFeedback}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
 
@@ -2796,7 +3148,16 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               </p>
             </div>
 
-            {/* Unremovable Status Bar Card */}
+            {/* Web Push Class Reminder Alerts (PWA / iOS / Web) */}
+            {!isAndroidNative() && (
+              <PushReminderOptInCard
+                isLoggedIn={userSession.isLoggedIn}
+                onOpenInstallGuide={() => setIsIosInstallGuideOpen(true)}
+              />
+            )}
+
+            {/* Unremovable Status Bar Card (Android Native Only) */}
+            {isAndroidNative() && (
             <div className="p-5 rounded-3xl bg-[var(--card-bg)] border border-[var(--card-border)] space-y-4">
               <div className="flex items-start justify-between gap-3">
                 <div className="space-y-0.5">
@@ -2966,6 +3327,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 </div>
               )}
             </div>
+            )}
 
             {/* Davao Weather & Commuter Advisories Toggle */}
             <div className="p-4 rounded-2xl bg-[var(--nested-bg)] border border-[var(--card-border)] flex items-center justify-between gap-3">
@@ -2996,7 +3358,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               </label>
             </div>
 
-            {/* Send Test Notification Button */}
+            {/* Send Test Notification Button (Android Native) */}
+            {isAndroidNative() && (
             <div className="p-5 rounded-3xl bg-[var(--card-bg)] border border-[var(--card-border)] space-y-2">
               <button
                 type="button"
@@ -3025,6 +3388,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 </div>
               )}
             </div>
+            )}
           </div>
         )}
 
@@ -3040,7 +3404,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               About &amp; System
             </div>
 
-            {/* Application Version Card (Google Play Edition) */}
+            {/* Application Version Card */}
             <div className="p-5 rounded-3xl bg-[var(--card-bg)] border border-[var(--card-border)] space-y-2">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-2xl bg-[var(--nested-bg)] border border-[var(--card-border)] flex items-center justify-center shrink-0">
@@ -3051,11 +3415,34 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     SkwelaDabaw v{CURRENT_APP_VERSION}
                   </h4>
                   <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-                    Google Play Release • Davao City Student System
+                    {isAndroidNative()
+                      ? 'Google Play Release • Davao City Student System'
+                      : 'Progressive Web App • Davao City Student System'}
                   </p>
                 </div>
               </div>
             </div>
+
+            {/* iOS Home Screen Install Guide Card (when non-standalone iOS) */}
+            {!isAndroidNative() && isIosDevice() && !isStandalonePwa() && (
+              <div className="p-5 rounded-3xl bg-[var(--card-bg)] border border-[var(--card-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-1">
+                  <h4 className="font-bold text-sm text-[var(--text-primary)]">
+                    Install SkwelaDabaw on Home Screen
+                  </h4>
+                  <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                    Follow the quick Safari setup steps to enable full-screen mode and class alert push notifications on iOS.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsIosInstallGuideOpen(true)}
+                  className="px-4 py-2.5 rounded-xl bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-xs font-semibold shrink-0 pressable cursor-pointer"
+                >
+                  Open Install Guide
+                </button>
+              </div>
+            )}
 
             {/* Offline Database & Backup Card */}
             <div className="p-5 rounded-3xl bg-[var(--card-bg)] border border-[var(--card-border)] space-y-3">
@@ -3592,7 +3979,20 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 </p>
               </div>
 
-              {/* Unremovable Status Bar Card Toggle */}
+              {/* Web Push Class Reminder Alerts (PWA / iOS / Web) */}
+              {!isAndroidNative() && (
+                <PushReminderOptInCard
+                  isLoggedIn={userSession.isLoggedIn}
+                  onOpenInstallGuide={() => {
+                    setIsNotifSettingsModalOpen(false);
+                    setIsIosInstallGuideOpen(true);
+                  }}
+                />
+              )}
+
+              {/* Unremovable Status Bar Card Toggle (Android Native Only) */}
+              {isAndroidNative() && (
+              <>
               <div className="p-4 rounded-2xl bg-[var(--nested-bg)] border border-[var(--card-border)] flex items-center justify-between gap-3">
                 <div className="space-y-0.5">
                   <div className="text-xs font-bold text-[var(--text-primary)] flex items-center gap-2">
@@ -3761,6 +4161,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   </div>
                 </div>
               )}
+              </>
+              )}
 
               {/* Davao Weather & Commuter Advisories Toggle */}
               <div className="p-4 rounded-2xl bg-[var(--nested-bg)] border border-[var(--card-border)] flex items-center justify-between gap-3">
@@ -3791,7 +4193,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 </label>
               </div>
 
-              {/* Send Test Notification Button */}
+              {/* Send Test Notification Button (Android Native Only) */}
+              {isAndroidNative() && (
               <div className="pt-2 border-t border-[var(--card-border)]">
                 <button
                   type="button"
@@ -3820,6 +4223,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   </div>
                 )}
               </div>
+              )}
             </div>
 
             <div className="pt-3 border-t border-[var(--card-border)] flex justify-end shrink-0">
@@ -3853,6 +4257,39 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           isProcessing={isResolvingSyncConflict}
         />
       )}
+
+      {/* Email + Password Auth Modal */}
+      <EmailAuthModal
+        isOpen={isEmailAuthOpen}
+        onClose={() => setIsEmailAuthOpen(false)}
+        campusId={userSession.campusId}
+        deferGuestMigration={!userSession.isLoggedIn}
+        onAuthenticated={handleEmailAuthSuccess}
+      />
+
+      {/* Change / Set Account Password Modal */}
+      <ChangePasswordModal
+        isOpen={isChangePasswordOpen}
+        onClose={() => setIsChangePasswordOpen(false)}
+        email={userSession.email || ''}
+        hasPassword={hasAccountPassword}
+        onSuccess={() => {
+          setHasAccountPassword(true);
+          setPasswordSuccessToast(
+            hasAccountPassword
+              ? 'Password updated successfully.'
+              : 'Account password set successfully.'
+          );
+          setTimeout(() => setPasswordSuccessToast(null), 4000);
+        }}
+      />
+
+      {/* iOS Home Screen Install Guide Modal */}
+      <IosInstallGuideModal
+        isOpen={isIosInstallGuideOpen}
+        onClose={() => setIsIosInstallGuideOpen(false)}
+        forceShow={true}
+      />
     </div>
   );
 };

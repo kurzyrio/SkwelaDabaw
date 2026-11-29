@@ -58,6 +58,8 @@ import { playEagleSound } from '../../utils/audio';
 import { useBackHandler, BackPriority } from '../../hooks/useBackHandler';
 import { EagleBuddy } from '../common/EagleBuddy';
 import { useProcessingOverlay } from '../../contexts/ProcessingOverlayContext';
+import { isAndroidNative } from '../../utils/platform';
+import { UpNextClassCard } from './UpNextClassCard';
 
 
 const DAYS: DayOfWeek[] = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -1031,17 +1033,19 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ onOpenImport }
                     <span>Import Schedule</span>
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsMoreMenuOpen(false);
-                      setIsWidgetModalOpen(true);
-                    }}
-                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--nested-bg)] transition-colors text-left pressable"
-                  >
-                    <Smartphone className="w-4 h-4 text-emerald-500 shrink-0" />
-                    <span>Home Screen Widgets</span>
-                  </button>
+                  {isAndroidNative() && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsMoreMenuOpen(false);
+                        setIsWidgetModalOpen(true);
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--nested-bg)] transition-colors text-left pressable"
+                    >
+                      <Smartphone className="w-4 h-4 text-emerald-500 shrink-0" />
+                      <span>Home Screen Widgets</span>
+                    </button>
+                  )}
 
                   <button
                     type="button"
@@ -1088,6 +1092,9 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ onOpenImport }
       {/* RENDER TODAY / AGENDA SUBTAB */}
       {activeSubTab === 'today' && (
         <div className="space-y-4 animate-fade-in">
+          {/* Pinned Live Up Next / Ongoing Class Card */}
+          <UpNextClassCard />
+
           {/* Optional Connected Daily Allowance Widget */}
           {connectAllowance && (
             <div className="flex items-center justify-between p-3.5 rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)] shadow-sm">
