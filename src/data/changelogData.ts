@@ -17,10 +17,39 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_DATA: ChangelogRelease[] = [
   {
+    version: '1.12.0.3',
+    releaseDate: 'November 29, 2026',
+    title: 'Davao-Only Student & Campus Emergency Directory',
+    isLatest: true,
+    tagline: 'Focused the entire emergency directory exclusively on Davao City student safety, campus clinics, and real emergency responders.',
+    highlights: [
+      'Removed non-Davao hotlines, military checkpoints, port/airport units, and non-ER clinics so students only see real Davao emergency facilities',
+      'Added SPMC-IPBM Davao Mental Health Crisis, SPMC WCPU/VAWC, PNP RACU 11 Cybercrime, BFP Davao Fire, PS18 Bajada, and PS9 Tugbok hotlines',
+      'Added 17 verified Davao campus clinic & security lines with quick category filter chips in Hotlines'
+    ],
+    items: [
+      {
+        type: 'improvement',
+        title: 'Davao-Only Student Safety Focus',
+        description: 'Trimmed Police and Hospital tabs down to 28 Davao civilian police/911 stations and 25 real emergency & psychiatric crisis hospitals.'
+      },
+      {
+        type: 'feature',
+        title: 'Davao Crisis, Cybercrime & Campus Hotlines',
+        description: 'Added SPMC-IPBM Crisis, SPMC WCPU/VAWC, PNP RACU 11 Cybercrime, BFP Davao Fire, PS18 Bajada, PS9 Tugbok, and 17 major Davao campus lines.'
+      },
+      {
+        type: 'ui',
+        title: 'Hotline Category Filter Chips',
+        description: 'Added filter chips (911, Fire & Police, ER & Crisis, Davao Campuses, Transit & Dorm) for faster one-tap calling.'
+      }
+    ]
+  },
+  {
     version: '1.12.0.2',
     releaseDate: 'November 29, 2026',
     title: 'Verified Davao Emergency Hotlines & Dialing Fixes',
-    isLatest: true,
+    isLatest: false,
     tagline: 'Verified every police, 911, hospital, and utility hotline across Davao City and fixed one-tap dialing so students always reach real responders.',
     highlights: [
       'Verified and corrected phone numbers across Central 911, CDRRMO, DCPO Police Stations (PS1–PS20), Red Cross Davao, and 35 hospitals and health centers',

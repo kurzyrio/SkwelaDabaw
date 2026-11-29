@@ -104,7 +104,7 @@ export interface EmergencyContact {
   agency: string;
   phoneNumber: string;
   altPhone?: string;
-  category: 'national' | 'davao_911' | 'police' | 'medical' | 'campus';
+  category: 'davao_911' | 'police' | 'medical' | 'campus' | 'davao_utility';
   description: string;
   isQuickDial: boolean;
 }

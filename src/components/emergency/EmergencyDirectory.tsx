@@ -20,12 +20,66 @@ import {
   DAVAO_POLICE_LOCATIONS, 
   DAVAO_HOSPITAL_LOCATIONS 
 } from '../../data/davaoEmergencyLocations';
-import { EmergencyLocation, DavaoSector } from '../../types';
+import { EmergencyContact, DavaoSector } from '../../types';
 import { haversineDistance } from '../../utils/davaoTransitRouter';
 import { PageIntroGuide } from '../common/PageIntroGuide';
 
 type DirectoryTabMode = 'police' | 'hospital' | 'hotlines';
 type SectorFilter = 'all' | DavaoSector;
+type HotlineFilter = 'all' | 'safety' | 'medical' | 'campus' | 'utility';
+
+const SECTOR_FILTER_OPTIONS: Array<{ id: SectorFilter; label: string }> = [
+  { id: 'all', label: 'All Sectors' },
+  { id: 'Poblacion / Downtown', label: 'Downtown / Poblacion' },
+  { id: 'South Davao (Talomo / Toril)', label: 'South (Talomo / Toril)' },
+  { id: 'North Davao (Buhangin / Bunawan)', label: 'North (Buhangin / Bunawan)' },
+  { id: 'West Davao (Tugbok / Calinan / Marilog)', label: 'West (Mintal / Calinan / Marilog)' }
+];
+
+const HOTLINE_FILTER_OPTIONS: Array<{ id: HotlineFilter; label: string }> = [
+  { id: 'all', label: 'All Hotlines' },
+  { id: 'safety', label: '911, Fire & Police' },
+  { id: 'medical', label: 'ER & Crisis' },
+  { id: 'campus', label: 'Davao Campuses' },
+  { id: 'utility', label: 'Transit & Dorm' }
+];
+
+const HOTLINE_CATEGORY_GROUPS: Record<Exclude<HotlineFilter, 'all'>, Array<EmergencyContact['category']>> = {
+  safety: ['davao_911', 'police'],
+  medical: ['medical'],
+  campus: ['campus'],
+  utility: ['davao_utility']
+};
+
+/** Reusable horizontal filter chip row shared across directory tabs. */
+function FilterChipRow<T extends string>({
+  options,
+  activeValue,
+  onSelect
+}: {
+  options: Array<{ id: T; label: string }>;
+  activeValue: T;
+  onSelect: (value: T) => void;
+}) {
+  return (
+    <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+      {options.map((opt) => (
+        <button
+          key={opt.id}
+          type="button"
+          onClick={() => onSelect(opt.id)}
+          className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all border shrink-0 pressable ${
+            activeValue === opt.id
+              ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] border-transparent font-bold shadow-xs'
+              : 'bg-[var(--nested-bg)] text-[var(--text-secondary)] border border-[var(--nested-border)] hover:text-[var(--text-primary)]'
+          }`}
+        >
+          {opt.label}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 /** Strips display formatting so tel: URIs dial reliably across mobile dialers. */
 function toDialUri(phone: string): string {
@@ -58,6 +112,7 @@ function DialablePhoneList({ numbers }: { numbers: Array<string | undefined> }) 
 export const EmergencyDirectory: React.FC = () => {
   const [activeTabMode, setActiveTabMode] = useState<DirectoryTabMode>('police');
   const [activeSector, setActiveSector] = useState<SectorFilter>('all');
+  const [activeHotlineFilter, setActiveHotlineFilter] = useState<HotlineFilter>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   
@@ -198,24 +253,27 @@ export const EmergencyDirectory: React.FC = () => {
   // Filtered Hotlines
   const filteredHotlines = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return EMERGENCY_CONTACTS;
-    return EMERGENCY_CONTACTS.filter(
-      (c) =>
+    const allowedCategories = activeHotlineFilter === 'all' ? null : HOTLINE_CATEGORY_GROUPS[activeHotlineFilter];
+    return EMERGENCY_CONTACTS.filter((c) => {
+      if (allowedCategories && !allowedCategories.includes(c.category)) return false;
+      if (!q) return true;
+      return (
         c.name.toLowerCase().includes(q) ||
         c.agency.toLowerCase().includes(q) ||
         c.description.toLowerCase().includes(q) ||
         c.phoneNumber.toLowerCase().includes(q) ||
         (c.altPhone && c.altPhone.toLowerCase().includes(q))
-    );
-  }, [searchQuery]);
+      );
+    });
+  }, [searchQuery, activeHotlineFilter]);
 
   return (
     <div className="space-y-4 pb-20 md:pb-8 animate-fade-in select-none">
       <PageIntroGuide
         pageKey="emergency"
         icon={<ShieldAlert className="w-6 h-6 text-[#FF453A]" />}
-        title="Davao City Emergency &amp; Medical Directory"
-        description={`Comprehensive city-wide directory of ${DAVAO_POLICE_LOCATIONS.length} DCPO police & 911 facilities and ${DAVAO_HOSPITAL_LOCATIONS.length} public/private hospitals with GPS proximity routing.`}
+        title="Davao City Student Emergency Directory"
+        description={`Student-focused Davao City directory of ${DAVAO_POLICE_LOCATIONS.length} DCPO police & 911 facilities and ${DAVAO_HOSPITAL_LOCATIONS.length} emergency & crisis hospitals with GPS proximity routing.`}
         tips={[
           'Tap "Get Location" to sort stations and hospitals by nearest distance to you.',
           'Tap "Navigate" for instant turn-by-turn Google Maps routing.'
@@ -387,7 +445,7 @@ export const EmergencyDirectory: React.FC = () => {
                 ? "Search police stations (e.g. 'PS2', 'Talomo', 'San Pedro', 'Toril')..."
                 : activeTabMode === 'hospital'
                 ? "Search hospitals (e.g. 'SPMC', 'Davao Doctors', 'San Pedro', 'Calinan')..."
-                : "Search emergency hotlines (e.g. '911', 'Red Cross', 'CDRRMO')..."
+                : "Search Davao hotlines (e.g. '911', 'AdDU', 'SPMC', 'LTFRB')..."
             }
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
@@ -395,30 +453,19 @@ export const EmergencyDirectory: React.FC = () => {
           />
         </div>
 
-        {/* Sector Filter Chips for Police & Hospitals */}
-        {activeTabMode !== 'hotlines' && (
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
-            {[
-              { id: 'all', label: 'All Sectors' },
-              { id: 'Poblacion / Downtown', label: 'Downtown / Poblacion' },
-              { id: 'South Davao (Talomo / Toril)', label: 'South (Talomo / Toril)' },
-              { id: 'North Davao (Buhangin / Bunawan)', label: 'North (Buhangin / Bunawan)' },
-              { id: 'West Davao (Tugbok / Calinan / Marilog)', label: 'West (Mintal / Calinan / Marilog)' }
-            ].map((sector) => (
-              <button
-                key={sector.id}
-                type="button"
-                onClick={() => setActiveSector(sector.id as SectorFilter)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all border shrink-0 pressable ${
-                  activeSector === sector.id
-                    ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] border-transparent font-bold shadow-xs'
-                    : 'bg-[var(--nested-bg)] text-[var(--text-secondary)] border border-[var(--nested-border)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                {sector.label}
-              </button>
-            ))}
-          </div>
+        {/* Filter Chips */}
+        {activeTabMode !== 'hotlines' ? (
+          <FilterChipRow
+            options={SECTOR_FILTER_OPTIONS}
+            activeValue={activeSector}
+            onSelect={setActiveSector}
+          />
+        ) : (
+          <FilterChipRow
+            options={HOTLINE_FILTER_OPTIONS}
+            activeValue={activeHotlineFilter}
+            onSelect={setActiveHotlineFilter}
+          />
         )}
       </div>
 
@@ -556,7 +603,7 @@ export const EmergencyDirectory: React.FC = () => {
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-secondary)] px-1">
             <span className="font-semibold">
-              Showing {filteredHospitals.length} DOH-Licensed Hospitals &amp; Medical Centers
+              Showing {filteredHospitals.length} Davao Emergency &amp; Crisis Hospitals
             </span>
             {geoCoords && (
               <span className={`text-[11px] font-bold flex items-center gap-1 ${isFallbackLocation ? 'text-amber-500' : 'text-emerald-600 dark:text-emerald-400'}`}>
@@ -638,7 +685,7 @@ export const EmergencyDirectory: React.FC = () => {
                     {/* Services & Classification Badge */}
                     <div className="p-2 rounded-xl bg-[var(--nested-bg)] border border-[var(--nested-border)] space-y-1 text-[11px] text-[var(--text-secondary)] leading-relaxed">
                       <div className="text-[10px] font-bold text-rose-600 dark:text-rose-400 uppercase tracking-wide">
-                        {loc.typeLabel}{!loc.is24Hours ? ' • Weekday Clinic Hours' : ''}
+                        {loc.typeLabel}
                       </div>
                       <p>{loc.servicesOrCoverage}</p>
                     </div>
@@ -674,7 +721,7 @@ export const EmergencyDirectory: React.FC = () => {
                         className="py-1.5 px-3.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-xs flex items-center gap-1.5 pressable"
                       >
                         <PhoneCall className="w-3.5 h-3.5" />
-                        <span>{loc.is24Hours ? 'Call ER' : 'Call Clinic'}</span>
+                        <span>Call ER</span>
                       </a>
                     </div>
                   </div>
@@ -690,19 +737,22 @@ export const EmergencyDirectory: React.FC = () => {
       {activeTabMode === 'hotlines' && (
         <div className="space-y-2.5">
           <div className="text-xs text-[var(--text-secondary)] px-1 font-semibold">
-            Showing {filteredHotlines.length} Direct Emergency Hotlines &amp; Utilities
+            Showing {filteredHotlines.length} Davao Student Emergency &amp; Campus Hotlines
           </div>
 
           {filteredHotlines.length === 0 ? (
             <div className="p-8 rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)] text-center space-y-2.5">
               <p className="text-sm font-bold text-[var(--text-primary)]">No matching hotlines found</p>
-              <p className="text-xs text-[var(--text-secondary)]">Clear your search query to browse all Davao emergency numbers.</p>
+              <p className="text-xs text-[var(--text-secondary)]">Reset filters or search query to browse all Davao student emergency numbers.</p>
               <button
                 type="button"
-                onClick={() => setSearchQuery('')}
+                onClick={() => {
+                  setSearchQuery('');
+                  setActiveHotlineFilter('all');
+                }}
                 className="px-4 py-1.5 rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-xs font-bold pressable"
               >
-                Clear Search
+                Reset Filters
               </button>
             </div>
           ) : (

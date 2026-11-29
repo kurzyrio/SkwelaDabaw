@@ -4,8 +4,8 @@ import { EmergencyLocation, DavaoSector } from '../types';
  * SkwelaDabaw - Exhaustive Davao City Hospital & Police Locations Directory
  * 
  * Unconstrained city-wide catalog covering all 11 administrative districts:
- * - 34 Police Stations, Headquarters, Units, Central 911 EACs & Gateways
- * - 35 DOH-Licensed Apex Tertiary, Private, Community & District Hospitals
+ * - 28 Student-Focused Davao Police Stations, Headquarters, TEU & Central 911 EACs
+ * - 25 Davao Emergency & Psychiatric Crisis Hospitals
  * 
  * All locations and phone numbers are verified against official Davao City LGU, DCPO / PRO 11,
  * DOH / PhilHealth, and hospital directories alongside verified Google Maps GPS coordinates.
@@ -108,50 +108,6 @@ export const DAVAO_POLICE_LOCATIONS: EmergencyLocation[] = [
       "obrero-cityhall",
       "buhangin-sm"
     ]
-  },
-  {
-    "id": "tfd-hq",
-    "name": "Task Force Davao Headquarters",
-    "type": "police",
-    "typeLabel": "AFP Joint Urban Security Task Force",
-    "stationCode": "TFD HQ",
-    "sector": "Poblacion / Downtown",
-    "address": "Sta. Ana Wharf, Leon Garcia St., Agdao, Davao City",
-    "area": "Sta. Ana / Agdao Port",
-    "lat": 7.07822,
-    "lng": 125.62621,
-    "nearestLandmark": "Sta. Ana Pier Passenger Terminal / Magsaysay Park",
-    "phonePrimary": "(082) 285-0911",
-    "mobile": "0917-131-4333",
-    "is24Hours": true,
-    "servicesOrCoverage": "Anti-terrorism deterrence, joint border operations, city entrance lockdown response",
-    "recommendedJeeps": [
-      "route-1",
-      "route-2",
-      "sasa-cabaguio"
-    ]
-  },
-  {
-    "id": "pnp-maritime-11",
-    "name": "PNP Regional Maritime Unit 11 (Maritime Police)",
-    "type": "police",
-    "typeLabel": "Specialized Regional Seaborne Police Unit",
-    "stationCode": "MARITIME-11",
-    "sector": "Poblacion / Downtown",
-    "address": "Sta. Ana Wharf, Magsaysay Park Compound, Poblacion District, Davao City",
-    "area": "Sta. Ana Wharf / Magsaysay",
-    "lat": 7.07538,
-    "lng": 125.626562,
-    "nearestLandmark": "Sta. Ana Wharf / Ramon Magsaysay Park / PS1 Sta. Ana",
-    "phonePrimary": "(082) 222-8791",
-    "is24Hours": true,
-    "servicesOrCoverage": "Davao Gulf coastal security, harbor patrol, maritime law enforcement, anti-smuggling",
-    "recommendedJeeps": [
-      "route-1",
-      "route-2",
-      "sasa-cabaguio"
-    ],
-    "mobile": "0995-832-9776"
   },
   {
     "id": "dcpo-teu",
@@ -348,26 +304,6 @@ export const DAVAO_POLICE_LOCATIONS: EmergencyLocation[] = [
     ]
   },
   {
-    "id": "tfd-sirawan",
-    "name": "Task Force Davao - Sirawan Checkpoint",
-    "type": "police",
-    "typeLabel": "TFD Border Gateway",
-    "stationCode": "TFD-SRW",
-    "sector": "South Davao (Talomo / Toril)",
-    "address": "Davao-Cotabato Rd. (MacArthur Hwy), Sirawan, Toril District, Davao City",
-    "area": "Sirawan / City Border",
-    "lat": 6.997892,
-    "lng": 125.48189,
-    "nearestLandmark": "Davao City Southern Boundary Marker / Sirawan Beach",
-    "phonePrimary": "(082) 285-0911",
-    "is24Hours": true,
-    "servicesOrCoverage": "24/7 Vehicle inspection, K9 explosive detection, South entry security screening from Cotabato/Digos",
-    "recommendedJeeps": [
-      "toril-cityhall"
-    ],
-    "mobile": "0917-131-4333"
-  },
-  {
     "id": "ps-4-sasa",
     "name": "Davao City Police Station 4 - Sasa",
     "type": "police",
@@ -520,27 +456,6 @@ export const DAVAO_POLICE_LOCATIONS: EmergencyLocation[] = [
     ]
   },
   {
-    "id": "pnp-avsegroup-11",
-    "name": "PNP Aviation Security Unit 11 (AVSEGROUP)",
-    "type": "police",
-    "typeLabel": "Aviation Police Command",
-    "stationCode": "AVSEGROUP-11",
-    "sector": "North Davao (Buhangin / Bunawan)",
-    "address": "Old Airport Road, Davao International Airport Complex, Sasa, Davao City",
-    "area": "Catitipan / Airport Compound",
-    "lat": 7.130199,
-    "lng": 125.654839,
-    "nearestLandmark": "Francisco Bangoy International Airport Passenger Terminal",
-    "phonePrimary": "(082) 296-0407",
-    "is24Hours": true,
-    "servicesOrCoverage": "Airport perimeter defense, passenger terminal security, anti-hijacking operations",
-    "recommendedJeeps": [
-      "panacan-sm",
-      "sasa-cabaguio"
-    ],
-    "mobile": "0949-903-6226"
-  },
-  {
     "id": "central-911-cabantian",
     "name": "Central 911 Emergency Action Center - Cabantian Substation",
     "type": "davao_911",
@@ -579,26 +494,6 @@ export const DAVAO_POLICE_LOCATIONS: EmergencyLocation[] = [
       "panacan-sm",
       "tibungco-castillo"
     ]
-  },
-  {
-    "id": "tfd-lasang",
-    "name": "Task Force Davao - Lasang Checkpoint",
-    "type": "police",
-    "typeLabel": "TFD Border Gateway",
-    "stationCode": "TFD-LSG",
-    "sector": "North Davao (Buhangin / Bunawan)",
-    "address": "Maharlika Highway, Bunawan / Lasang, Davao City",
-    "area": "Lasang / Northern City Boundary",
-    "lat": 7.259651,
-    "lng": 125.652777,
-    "nearestLandmark": "Davao-Davao del Norte Boundary Bridge / Lasang River",
-    "phonePrimary": "(082) 285-0911",
-    "is24Hours": true,
-    "servicesOrCoverage": "24/7 Northern gateway vehicle inspection, bus passenger baggage screening from Tagum/Agusan",
-    "recommendedJeeps": [
-      "bunawan-cityhall"
-    ],
-    "mobile": "0917-131-4333"
   },
   {
     "id": "ps-9-tugbok",
@@ -721,27 +616,6 @@ export const DAVAO_POLICE_LOCATIONS: EmergencyLocation[] = [
     "recommendedJeeps": [
       "calinan-cityhall"
     ]
-  },
-  {
-    "id": "tfd-lacson",
-    "name": "Task Force Davao - Lacson Checkpoint",
-    "type": "police",
-    "typeLabel": "TFD Border Gateway",
-    "stationCode": "TFD-LCS",
-    "sector": "West Davao (Tugbok / Calinan / Marilog)",
-    "address": "Davao-Bukidnon Highway, Barangay Lacson, Calinan District, Davao City",
-    "area": "Lacson / Calinan West",
-    "lat": 7.205351,
-    "lng": 125.441901,
-    "nearestLandmark": "Lacson Overpass / Bukidnon Highway Border Gateway",
-    "phonePrimary": "(082) 285-0911",
-    "is24Hours": true,
-    "servicesOrCoverage": "24/7 Security inspection point for buses, trucks, and private vehicles coming from Bukidnon/CDO",
-    "recommendedJeeps": [
-      "calinan-cityhall",
-      "buda-calinan"
-    ],
-    "mobile": "0917-131-4333"
   }
 ];
 
@@ -1018,29 +892,6 @@ export const DAVAO_HOSPITAL_LOCATIONS: EmergencyLocation[] = [
     ]
   },
   {
-    "id": "davao-cho-central",
-    "name": "Davao City Health Office (CHO Central)",
-    "type": "hospital",
-    "typeLabel": "City Government Public Health Command",
-    "stationCode": "CHO Central",
-    "sector": "Poblacion / Downtown",
-    "address": "A. Pichon St., Barangay 2-A, Poblacion District, Davao City",
-    "area": "City Hall Complex",
-    "lat": 7.062793,
-    "lng": 125.609329,
-    "nearestLandmark": "Davao City Hall / Osmeña Park / San Pedro Cathedral",
-    "phonePrimary": "(082) 224-2111",
-    "is24Hours": false,
-    "servicesOrCoverage": "Weekday Public Health Desk (Mon-Fri 8AM-5PM): Consultations, Animal Bite Treatment Center, Vaccinations. For 24/7 emergencies, call 911 or SPMC.",
-    "recommendedJeeps": [
-      "matina-sanpedro",
-      "route-2",
-      "route-4",
-      "route-10"
-    ],
-    "mobile": "0926-686-1531"
-  },
-  {
     "id": "adventist-hospital-davao",
     "name": "Adventist Hospital - Davao",
     "type": "hospital",
@@ -1062,51 +913,6 @@ export const DAVAO_HOSPITAL_LOCATIONS: EmergencyLocation[] = [
       "toril-cityhall",
       "matina-sanpedro"
     ]
-  },
-  {
-    "id": "ecomed-wellness-center",
-    "name": "Ecoland Medical and Wellness Center (EcoMed)",
-    "type": "hospital",
-    "typeLabel": "Comprehensive Medical & Diagnostic Facility",
-    "stationCode": "EcoMed",
-    "sector": "South Davao (Talomo / Toril)",
-    "address": "Amya 3 Building, Tulip Drive / Quimpo Blvd., Ecoland, Davao City",
-    "area": "Ecoland / Quimpo",
-    "lat": 7.051889,
-    "lng": 125.589522,
-    "nearestLandmark": "SM City Davao / Tulip Drive / One Oasis Ecoland",
-    "phonePrimary": "(082) 224-1883",
-    "is24Hours": true,
-    "servicesOrCoverage": "Specialist Medical Consultations, Diagnostic Imaging, Outpatient Clinical Laboratory, Dialysis",
-    "recommendedJeeps": [
-      "buhangin-sm",
-      "route-2",
-      "panacan-sm",
-      "ecoland-cityhall"
-    ]
-  },
-  {
-    "id": "alexian-brothers-wellness",
-    "name": "Alexian Brothers Health and Wellness Center",
-    "type": "hospital",
-    "typeLabel": "Religious Non-Profit Health Complex",
-    "stationCode": "Alexian",
-    "sector": "South Davao (Talomo / Toril)",
-    "address": "MacArthur Highway, Matina Crossing, Davao City",
-    "area": "Matina Crossing Corridor",
-    "lat": 7.060207,
-    "lng": 125.583177,
-    "nearestLandmark": "Matina Crossing Flyover / Centerpoint Plaza / GSIS Davao Office",
-    "phonePrimary": "(082) 297-2499",
-    "is24Hours": true,
-    "servicesOrCoverage": "Emergency Primary Care, Dialysis Center, Physical Therapy, Diagnostic Imaging, Laboratory",
-    "recommendedJeeps": [
-      "matina-sanpedro",
-      "route-4",
-      "bangkal-cityhall",
-      "toril-cityhall"
-    ],
-    "phoneAlt": "(082) 297-2500"
   },
   {
     "id": "davao-mediquest-hospital",
@@ -1214,27 +1020,6 @@ export const DAVAO_HOSPITAL_LOCATIONS: EmergencyLocation[] = [
     ]
   },
   {
-    "id": "toril-district-health",
-    "name": "Toril District Health Center",
-    "type": "hospital",
-    "typeLabel": "Public District Health Center",
-    "stationCode": "Toril Health",
-    "sector": "South Davao (Talomo / Toril)",
-    "address": "Toril District Hall Compound, Agton St., Toril, Davao City",
-    "area": "Toril Poblacion",
-    "lat": 7.01982,
-    "lng": 125.497325,
-    "nearestLandmark": "Central 911 Toril Substation / Toril District Hall / PS8 Toril",
-    "phonePrimary": "(082) 296-4578",
-    "is24Hours": false,
-    "servicesOrCoverage": "Weekday Health Center (Mon-Fri 8AM-5PM): Outpatient care, Birthing Home, Rabies ABTC. Not a 24/7 ER; dial 911 for urgent emergencies.",
-    "recommendedJeeps": [
-      "toril-cityhall",
-      "toril-roxas"
-    ],
-    "phoneAlt": "(082) 224-1180"
-  },
-  {
     "id": "lanang-premiere-doctors",
     "name": "Lanang Premiere Doctors Hospital, Inc. (LPDHI)",
     "type": "hospital",
@@ -1259,51 +1044,6 @@ export const DAVAO_HOSPITAL_LOCATIONS: EmergencyLocation[] = [
     "phoneAlt": "(082) 295-6767"
   },
   {
-    "id": "tebow-cure-hospital",
-    "name": "Tebow CURE Children's Hospital of the Philippines",
-    "type": "hospital",
-    "typeLabel": "Specialty Pediatric Orthopedic Hospital",
-    "stationCode": "Tebow CURE",
-    "sector": "North Davao (Buhangin / Bunawan)",
-    "address": "J.P. Laurel Ave. cor. Banawe St., Lanang, Davao City",
-    "area": "Lanang / Bajada",
-    "lat": 7.099357,
-    "lng": 125.62723,
-    "nearestLandmark": "Banawe St. / Grand Regal Hotel / SM Lanang",
-    "phonePrimary": "(082) 224-6048",
-    "is24Hours": true,
-    "servicesOrCoverage": "Pediatric orthopedic surgery, cleft lip correction, clubfoot treatment, child surgical rehab",
-    "recommendedJeeps": [
-      "panacan-sm",
-      "sasa-cabaguio",
-      "tibungco-castillo"
-    ],
-    "phoneAlt": "(082) 299-0217",
-    "mobile": "0963-769-6292"
-  },
-  {
-    "id": "camp-panacan-hospital",
-    "name": "Camp Panacan Station Hospital",
-    "type": "hospital",
-    "typeLabel": "Military & Civilian Station Hospital",
-    "stationCode": "Camp Panacan Hosp",
-    "sector": "North Davao (Buhangin / Bunawan)",
-    "address": "Naval Station Felix Apolinario, Panacan, Davao City",
-    "area": "Panacan / EastMinCom",
-    "lat": 7.153345,
-    "lng": 125.662104,
-    "nearestLandmark": "Eastern Mindanao Command (EastMinCom) Gate / Panacan Depot",
-    "phonePrimary": "(082) 234-4166",
-    "is24Hours": true,
-    "servicesOrCoverage": "Armed forces military emergency, civilian highway trauma admissions, general surgery",
-    "recommendedJeeps": [
-      "panacan-sm",
-      "tibungco-castillo"
-    ],
-    "phoneAlt": "(082) 227-4673",
-    "mobile": "0928-337-0296"
-  },
-  {
     "id": "specialists-primary-ilang",
     "name": "Specialists' Primary Care of Ilang, Inc.",
     "type": "hospital",
@@ -1324,26 +1064,6 @@ export const DAVAO_HOSPITAL_LOCATIONS: EmergencyLocation[] = [
       "bunawan-cityhall"
     ],
     "mobile": "0955-882-4136"
-  },
-  {
-    "id": "bunawan-district-health",
-    "name": "Bunawan District Health Center",
-    "type": "hospital",
-    "typeLabel": "Public District Health Center",
-    "stationCode": "Bunawan Health",
-    "sector": "North Davao (Buhangin / Bunawan)",
-    "address": "Maharlika Highway, near Bunawan District Hall, Bunawan, Davao City",
-    "area": "Bunawan Proper",
-    "lat": 7.235852,
-    "lng": 125.642588,
-    "nearestLandmark": "Bunawan District Hall / PS6 Bunawan Police Station / Bunawan Public Market",
-    "phonePrimary": "(082) 236-0070",
-    "is24Hours": false,
-    "servicesOrCoverage": "Weekday Health Center (Mon-Fri 8AM-5PM): General consultations, lab, immunizations. Not a 24/7 ER; dial 911 for urgent emergencies.",
-    "recommendedJeeps": [
-      "tibungco-castillo",
-      "bunawan-cityhall"
-    ]
   },
   {
     "id": "paquibato-district-hospital",
@@ -1390,25 +1110,6 @@ export const DAVAO_HOSPITAL_LOCATIONS: EmergencyLocation[] = [
     "mobile": "0947-388-5431"
   },
   {
-    "id": "davao-rehab-bago-oshiro",
-    "name": "Davao City Treatment and Rehabilitation Center (DCTRCDD)",
-    "type": "hospital",
-    "typeLabel": "Government Residential Recovery & Healthcare Facility",
-    "stationCode": "DCTRCDD",
-    "sector": "West Davao (Tugbok / Calinan / Marilog)",
-    "address": "Purok 7, Barangay Bago Oshiro, Manambulan-UP Mindanao Rd., Tugbok, Davao City",
-    "area": "Bago Oshiro / Tugbok",
-    "lat": 7.083586,
-    "lng": 125.489666,
-    "nearestLandmark": "Philippine Coconut Authority (PCA) / UP Mindanao Access Rd.",
-    "phonePrimary": "(082) 293-0252",
-    "is24Hours": true,
-    "servicesOrCoverage": "Substance recovery medical care, psychological evaluation, outpatient therapeutic care",
-    "recommendedJeeps": [
-      "mintal-cityhall"
-    ]
-  },
-  {
     "id": "holy-spirit-hospital",
     "name": "Holy Spirit Community Hospital of Davao, Inc.",
     "type": "hospital",
@@ -1429,27 +1130,6 @@ export const DAVAO_HOSPITAL_LOCATIONS: EmergencyLocation[] = [
     ]
   },
   {
-    "id": "tugbok-district-health",
-    "name": "Tugbok District Health Center",
-    "type": "hospital",
-    "typeLabel": "Public District Health Center",
-    "stationCode": "Tugbok Health",
-    "sector": "West Davao (Tugbok / Calinan / Marilog)",
-    "address": "Davao-Bukidnon Highway, Barangay Tugbok Proper, Davao City",
-    "area": "Tugbok Proper",
-    "lat": 7.109909,
-    "lng": 125.484302,
-    "nearestLandmark": "PS9 Tugbok Police Station / Tugbok District Hall / Tugbok Market",
-    "phonePrimary": "(082) 291-7124",
-    "is24Hours": false,
-    "servicesOrCoverage": "Weekday Health Center (Mon-Fri 8AM-5PM): Outpatient clinics, Animal Bite Treatment Center, immunizations. Not a 24/7 ER; dial 911 for urgent emergencies.",
-    "recommendedJeeps": [
-      "mintal-cityhall",
-      "calinan-cityhall"
-    ],
-    "mobile": "0926-686-1531"
-  },
-  {
     "id": "isaac-robillo-hospital",
     "name": "Isaac T. Robillo Memorial Hospital",
     "type": "hospital",
@@ -1468,26 +1148,6 @@ export const DAVAO_HOSPITAL_LOCATIONS: EmergencyLocation[] = [
       "calinan-cityhall",
       "calinan-sm"
     ]
-  },
-  {
-    "id": "calinan-district-health",
-    "name": "Calinan District Health Center & Lying-in Clinic",
-    "type": "hospital",
-    "typeLabel": "Public District Health Center",
-    "stationCode": "Calinan Health",
-    "sector": "West Davao (Tugbok / Calinan / Marilog)",
-    "address": "Roman Diaz St., Calinan District Proper, Davao City",
-    "area": "Calinan Proper",
-    "lat": 7.189179,
-    "lng": 125.460469,
-    "nearestLandmark": "Central 911 Calinan EAC / PS10 Calinan Police Station / Calinan Market",
-    "phonePrimary": "(082) 298-8002",
-    "is24Hours": false,
-    "servicesOrCoverage": "Weekday Health Center (Mon-Fri 8AM-5PM): Outpatient consultations, TB-DOTS, Rabies ABTC. Not a 24/7 ER; dial 911 for urgent emergencies.",
-    "recommendedJeeps": [
-      "calinan-cityhall"
-    ],
-    "mobile": "0949-820-1429"
   },
   {
     "id": "marilog-district-hospital",
@@ -1511,7 +1171,7 @@ export const DAVAO_HOSPITAL_LOCATIONS: EmergencyLocation[] = [
 ];
 
 /**
- * Combined city-wide directory of all 69 verified emergency locations
+ * Combined Davao City student emergency directory of 53 verified locations
  */
 export const ALL_DAVAO_EMERGENCY_LOCATIONS: EmergencyLocation[] = [
   ...DAVAO_POLICE_LOCATIONS,
