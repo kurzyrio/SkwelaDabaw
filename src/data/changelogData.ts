@@ -17,10 +17,51 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_DATA: ChangelogRelease[] = [
   {
+    version: '1.13.1.0',
+    releaseDate: 'November 30, 2026',
+    title: 'Unified Responsive Web PWA & Multi-Device Theme Sync',
+    isLatest: true,
+    tagline: 'Delivers consistent custom theme framing and onboarding across Android phones, tablets, and the live Web PWA.',
+    highlights: [
+      'Custom theme backgrounds stay full-width on Web & tablets while aligning to mobile focal points on phones',
+      'Unified v1.13.1.0 release across the Android app and Web PWA'
+    ],
+    items: [
+      {
+        type: 'improvement',
+        title: 'Multi-Device Theme Alignment & PWA Parity',
+        description: 'Ensured responsive theme wallpapers, portrait focal framing, and onboarding polish work seamlessly across both Android and the Web PWA.'
+      }
+    ]
+  },
+  {
+    version: '1.13.0.3',
+    releaseDate: 'November 30, 2026',
+    title: 'Email Sign-Up Onboarding & Verification Email Polish',
+    isLatest: false,
+    tagline: 'Ensured Email + Password account sign-ups open the full onboarding wizard reliably and refreshed verification emails for Light Mode.',
+    highlights: [
+      'New Email + Password accounts now transition straight into campus onboarding instead of skipping profile setup',
+      'Refreshed 6-digit verification emails with a bright Light Mode layout, quick app buttons, and helpful starter links'
+    ],
+    items: [
+      {
+        type: 'fix',
+        title: 'Reliable Email Sign-Up Onboarding',
+        description: 'Creating an account with Email + Password now opens full campus, username, schedule, and alert onboarding across both initial sign-up and Settings.'
+      },
+      {
+        type: 'ui',
+        title: 'Refreshed Verification Email Template',
+        description: 'Updated verification code emails with a Light Mode card design, direct Web/Android app links, and suggested starter features.'
+      }
+    ]
+  },
+  {
     version: '1.13.0.2',
     releaseDate: 'November 30, 2026',
     title: 'Responsive Theme Wallpapers Across Mobile, Tablet & Web',
-    isLatest: true,
+    isLatest: false,
     tagline: 'Custom theme backgrounds now adapt seamlessly to any screen ratio—honoring mobile focus alignment on phones while keeping the full scene fitted on tablets and desktop web.',
     highlights: [
       'Automatic screen-aware wallpaper fitting across phones, tablets, and desktop web',

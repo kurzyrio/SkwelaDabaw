@@ -1,6 +1,6 @@
 {
-  "version": "1.13.0.2",
-  "versionCode": 160,
+  "version": "1.13.1.0",
+  "versionCode": 162,
   "releaseDate": "2026-11-30",
   "versionScheme": {
     "digit1": "App Version",
@@ -13,14 +13,14 @@
   "forceUpdate": false,
   "developer": "Kurzyrio",
   "supportEmail": "jerriviencenatad@gmail.com",
-  "title": "Responsive Theme Wallpapers Across Mobile, Tablet & Web",
+  "title": "Unified Responsive Web PWA & Multi-Device Theme Sync",
   "releaseNotes": [
-    "Custom theme wallpapers now automatically adapt across phones, tablets, and web widescreens without zoomed-in edge cuts.",
-    "Honors your aligned mobile focus point on phones while displaying the full fitted background on larger screens."
+    "Synced responsive custom theme wallpaper alignment across Android phones, tablets, and the SkwelaDabaw Web & iOS PWA.",
+    "Combines Email + Password onboarding polish and multi-screen background auto-fit into one unified v1.13.1.0 release."
   ],
   "downloadUrl": "https://skweladabaw.kurzyrio.site/download",
-  "apkUrl": "https://skweladabaw.kurzyrio.site/downloads/SkwelaDabaw-v1.13.0.2.apk",
-  "sizeBytes": 28704336,
+  "apkUrl": "https://skweladabaw.kurzyrio.site/downloads/SkwelaDabaw-v1.13.1.0.apk",
+  "sizeBytes": 28704755,
   "sizeFormatted": "27.4 MB",
-  "sha256": "79b7bc03b69dc3842c791d752cca10cd9f112e72202c71b8a744c46c9528027b"
+  "sha256": "691869aec21985a5861e480fbb9f7924901bd585d03844d3e82f57a8822238ec"
 }
