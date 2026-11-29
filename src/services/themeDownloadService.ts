@@ -278,6 +278,14 @@ export function validateAndSanitizeTheme(raw: any): ThemeConfig {
   const wallpaperFit = raw.wallpaperFit === 'contain' ? 'contain' : 'cover';
   const rawOpacity = typeof raw.wallpaperOpacity === 'number' ? raw.wallpaperOpacity : 1;
   const wallpaperOpacity = Math.min(1, Math.max(0.1, rawOpacity));
+  const rawPos = typeof (raw.wallpaperPosition ?? raw.wallpaper_position) === 'string'
+    ? String(raw.wallpaperPosition ?? raw.wallpaper_position).trim()
+    : '50% 50%';
+  const wallpaperPosition = /^\d{1,3}(?:\.\d{1,2})?%\s+\d{1,3}(?:\.\d{1,2})?%$/.test(rawPos)
+    ? rawPos
+    : '50% 50%';
+  const rawZoom = Number(raw.wallpaperZoom ?? raw.wallpaper_zoom ?? 1);
+  const wallpaperZoom = Number.isFinite(rawZoom) ? Math.min(2.5, Math.max(1, rawZoom)) : 1;
 
   const previewImages: string[] = Array.isArray(raw.previewImages ?? raw.preview_images)
     ? (raw.previewImages ?? raw.preview_images)
@@ -314,6 +322,8 @@ export function validateAndSanitizeTheme(raw: any): ThemeConfig {
     wallpaperUrl,
     wallpaperFit,
     wallpaperOpacity,
+    wallpaperPosition,
+    wallpaperZoom,
     previewImages,
     nativeSurfaces,
     isCustom: true,

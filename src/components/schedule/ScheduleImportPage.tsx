@@ -739,9 +739,11 @@ export const ScheduleImportPage: React.FC<ScheduleImportPageProps> = ({
         <div className="max-w-3xl mx-auto flex items-center justify-between">
           <div className="flex items-center gap-3">
             <button
+              type="button"
               onClick={handleSafeBack}
               disabled={isSaving}
-              className="p-2 rounded-2xl border border-[var(--card-border)] bg-[var(--card-bg)] hover:bg-[var(--nested-bg)] text-[var(--text-primary)] transition-all pressable disabled:opacity-40 disabled:cursor-not-allowed"
+              aria-label="Back"
+              className="min-w-[44px] min-h-[44px] p-2 rounded-2xl border border-[var(--card-border)] bg-[var(--card-bg)] hover:bg-[var(--nested-bg)] text-[var(--text-primary)] flex items-center justify-center transition-all pressable shrink-0 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
               title="Back"
             >
               <ArrowLeft className="w-5 h-5" />

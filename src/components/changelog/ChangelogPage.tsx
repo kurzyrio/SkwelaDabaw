@@ -59,8 +59,10 @@ export const ChangelogPage: React.FC<ChangelogPageProps> = ({ onBack, onOpenAbou
         <div className="max-w-3xl mx-auto flex items-center justify-between">
           <div className="flex items-center gap-3">
             <button
+              type="button"
               onClick={onBack}
-              className="p-2 rounded-2xl border border-[var(--card-border)] bg-[var(--card-bg)] hover:bg-[var(--nested-bg)] transition-all pressable shrink-0"
+              aria-label="Back"
+              className="min-w-[44px] min-h-[44px] p-2 rounded-2xl border border-[var(--card-border)] bg-[var(--card-bg)] hover:bg-[var(--nested-bg)] flex items-center justify-center transition-all pressable shrink-0 cursor-pointer"
               title="Back"
             >
               <ArrowLeft className="w-5 h-5 text-[var(--text-primary)]" />

@@ -17,10 +17,80 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_DATA: ChangelogRelease[] = [
   {
+    version: '1.13.0.2',
+    releaseDate: 'November 30, 2026',
+    title: 'Responsive Theme Wallpapers Across Mobile, Tablet & Web',
+    isLatest: true,
+    tagline: 'Custom theme backgrounds now adapt seamlessly to any screen ratio—honoring mobile focus alignment on phones while keeping the full scene fitted on tablets and desktop web.',
+    highlights: [
+      'Automatic screen-aware wallpaper fitting across phones, tablets, and desktop web',
+      'Mobile screens center on the theme focal point while wider screens display the full uncropped photo'
+    ],
+    items: [
+      {
+        type: 'fix',
+        title: 'Responsive Multi-Screen Wallpaper Fit',
+        description: 'Theme backgrounds now adapt automatically per device size so wide wallpapers never look zoomed-in or awkwardly cropped on tablets and web screens.'
+      }
+    ]
+  },
+  {
+    version: '1.13.0.1',
+    releaseDate: 'November 29, 2026',
+    title: 'Onboarding Flow & Verification Email Polish',
+    isLatest: false,
+    tagline: 'Fixed Email + Password account creation to open full campus onboarding cleanly and refreshed verification emails.',
+    highlights: [
+      'New Email + Password sign-ups now route straight into campus profile onboarding instead of skipping setup',
+      'Redesigned verification emails for Light Mode readability with direct app buttons and helpful shortcuts'
+    ],
+    items: [
+      {
+        type: 'fix',
+        title: 'Email Sign-Up Onboarding Flow',
+        description: 'Creating a new account with Email + Password now always guides students through profile, campus, schedule, and reminder onboarding.'
+      },
+      {
+        type: 'ui',
+        title: 'Verification Email Refresh',
+        description: 'Updated verification code emails with a bright Light Mode card design, direct app links, and suggested starter tools.'
+      }
+    ]
+  },
+  {
+    version: '1.13.0.0',
+    releaseDate: 'November 29, 2026',
+    title: 'Email Accounts, iOS Home Screen App & Up Next Card',
+    isLatest: false,
+    tagline: 'Added Email + Password sign-in, full iOS Home Screen PWA support with class reminder notifications and an Up Next card, and streamlined transit navigation.',
+    highlights: [
+      'Email + Password sign-in, verified email sign-up, and Change Password in Settings',
+      'iOS Home Screen PWA support with Up Next class card, offline transit pack, and class reminder notifications',
+      'Removed broken DC Bus live map while keeping Davao bus corridors inside the Jeepney Route Finder'
+    ],
+    items: [
+      {
+        type: 'feature',
+        title: 'Email + Password Accounts',
+        description: 'Sign in directly with email and password, verify new accounts via 6-digit email code, or set and change your password anytime in Settings.'
+      },
+      {
+        type: 'feature',
+        title: 'iOS Home Screen PWA & Class Alerts',
+        description: 'Install SkwelaDabaw on iPhone or iPad for offline schedules, Up Next class countdowns with 1-tap task checkoff, class reminder alerts, and keep-awake transit navigation.'
+      },
+      {
+        type: 'improvement',
+        title: 'Streamlined Davao Transit Finder',
+        description: 'Removed the discontinued live DC Bus map while keeping static Davao bus corridors and fare guidance inside the Jeepney Route Finder.'
+      }
+    ]
+  },
+  {
     version: '1.12.0.3',
     releaseDate: 'November 29, 2026',
     title: 'Davao-Only Student & Campus Emergency Directory',
-    isLatest: true,
+    isLatest: false,
     tagline: 'Focused the entire emergency directory exclusively on Davao City student safety, campus clinics, and real emergency responders.',
     highlights: [
       'Removed non-Davao hotlines, military checkpoints, port/airport units, and non-ER clinics so students only see real Davao emergency facilities',

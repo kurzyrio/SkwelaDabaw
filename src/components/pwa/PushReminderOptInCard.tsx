@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, Bell, CheckCircle2, Loader2, Send, Smartphone } from 'lucide-react';
+import { AlertTriangle, Bell, CheckCircle2, Loader2, Send, Smartphone, X } from 'lucide-react';
 import {
   disableWebPushReminders,
   enableWebPushReminders,
@@ -12,11 +12,17 @@ import { isIosDevice } from '../../utils/platform';
 export interface PushReminderOptInCardProps {
   isLoggedIn: boolean;
   onOpenInstallGuide?: () => void;
+  compact?: boolean;
+  onDismiss?: () => void;
+  onSubscribed?: () => void;
 }
 
 export const PushReminderOptInCard: React.FC<PushReminderOptInCardProps> = ({
   isLoggedIn,
-  onOpenInstallGuide
+  onOpenInstallGuide,
+  compact = false,
+  onDismiss,
+  onSubscribed
 }) => {
   const [status, setStatus] = useState<WebPushStatus | null>(null);
   const [isBusy, setIsBusy] = useState(false);
@@ -61,6 +67,9 @@ export const PushReminderOptInCard: React.FC<PushReminderOptInCardProps> = ({
           type: res.success ? 'success' : 'error',
           text: res.message || res.error || 'Unable to enable alerts.'
         });
+        if (res.success) {
+          onSubscribed?.();
+        }
       }
       await refreshStatus();
     } finally {
@@ -91,7 +100,7 @@ export const PushReminderOptInCard: React.FC<PushReminderOptInCardProps> = ({
   const isDenied = status?.permission === 'denied';
 
   return (
-    <div className="p-5 rounded-3xl bg-[var(--card-bg)] border border-[var(--card-border)] space-y-4">
+    <div className={`${compact ? 'p-4 rounded-2xl space-y-3' : 'p-5 rounded-3xl space-y-4'} bg-[var(--card-bg)] border border-[var(--card-border)]`}>
       <div className="flex items-start justify-between gap-3">
         <div className="space-y-1 min-w-0">
           <h4 className="font-bold text-sm text-[var(--text-primary)] flex items-center gap-2">
@@ -109,12 +118,25 @@ export const PushReminderOptInCard: React.FC<PushReminderOptInCardProps> = ({
           </p>
         </div>
 
-        {isSubscribed && (
-          <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-500 shrink-0">
-            <CheckCircle2 className="w-4 h-4" />
-            <span>Active</span>
-          </span>
-        )}
+        <div className="flex items-center gap-1.5 shrink-0">
+          {isSubscribed && (
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-500">
+              <CheckCircle2 className="w-4 h-4" />
+              <span>Active</span>
+            </span>
+          )}
+          {onDismiss && (
+            <button
+              type="button"
+              onClick={onDismiss}
+              aria-label="Dismiss class alert prompt"
+              title="Dismiss"
+              className="w-9 h-9 rounded-xl flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--nested-bg)] transition-colors cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
       </div>
 
       {!isStandalone ? (

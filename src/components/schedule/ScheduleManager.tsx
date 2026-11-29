@@ -58,8 +58,23 @@ import { playEagleSound } from '../../utils/audio';
 import { useBackHandler, BackPriority } from '../../hooks/useBackHandler';
 import { EagleBuddy } from '../common/EagleBuddy';
 import { useProcessingOverlay } from '../../contexts/ProcessingOverlayContext';
-import { isAndroidNative } from '../../utils/platform';
+import { isAndroidNative, isStandalonePwa } from '../../utils/platform';
 import { UpNextClassCard } from './UpNextClassCard';
+import { PushReminderOptInCard } from '../pwa/PushReminderOptInCard';
+
+const PUSH_PROMPT_DISMISSED_UNTIL_KEY = 'skweladabaw_schedule_push_prompt_dismissed_until';
+const PUSH_PROMPT_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
+
+function isSchedulePushPromptDismissed(): boolean {
+  try {
+    const raw = localStorage.getItem(PUSH_PROMPT_DISMISSED_UNTIL_KEY);
+    if (!raw) return false;
+    const until = Number(raw);
+    return Number.isFinite(until) && until > Date.now();
+  } catch {
+    return false;
+  }
+}
 
 
 const DAYS: DayOfWeek[] = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -151,6 +166,14 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ onOpenImport }
   // Android Widget Customizer State
   const [isWidgetModalOpen, setIsWidgetModalOpen] = useState<boolean>(false);
   const [selectedWidgetSize, setSelectedWidgetSize] = useState<'small' | 'medium' | 'large' | 'tasks'>('medium');
+  const [isPushPromptDismissed, setIsPushPromptDismissed] = useState<boolean>(() => isSchedulePushPromptDismissed());
+
+  const handleDismissPushPrompt = () => {
+    try {
+      localStorage.setItem(PUSH_PROMPT_DISMISSED_UNTIL_KEY, String(Date.now() + PUSH_PROMPT_SNOOZE_MS));
+    } catch {}
+    setIsPushPromptDismissed(true);
+  };
 
   // Cloud Schedule Sync Conflict State
   const [conflictData, setConflictData] = useState<{
@@ -1094,6 +1117,20 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ onOpenImport }
         <div className="space-y-4 animate-fade-in">
           {/* Pinned Live Up Next / Ongoing Class Card */}
           <UpNextClassCard />
+
+          {/* Compact Dismissible Declarative Web Push Prompt (Standalone PWA when permission is default) */}
+          {!isAndroidNative() &&
+            isStandalonePwa() &&
+            !isPushPromptDismissed &&
+            typeof Notification !== 'undefined' &&
+            Notification.permission === 'default' && (
+              <PushReminderOptInCard
+                isLoggedIn={getSavedSession().isLoggedIn}
+                compact
+                onDismiss={handleDismissPushPrompt}
+                onSubscribed={() => setIsPushPromptDismissed(true)}
+              />
+            )}
 
           {/* Optional Connected Daily Allowance Widget */}
           {connectAllowance && (

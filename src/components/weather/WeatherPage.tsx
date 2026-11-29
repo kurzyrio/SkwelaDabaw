@@ -103,44 +103,49 @@ export const WeatherPage: React.FC<WeatherPageProps> = ({ onBack }) => {
   };
 
   return (
-    <div className="max-w-2xl mx-auto space-y-4 pb-24 pt-1 animate-page-enter select-none">
-      {/* Top Bar */}
-      <div className="flex items-center justify-between gap-3 px-1">
-        <div className="flex items-center gap-2.5">
-          {onBack && (
-            <button
-              type="button"
-              onClick={onBack}
-              aria-label="Back to timetable"
-              className="p-2 rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-all cursor-pointer pressable"
-            >
-              <ArrowLeft className="w-4 h-4" />
-            </button>
-          )}
-          <div>
-            <div className="flex items-center gap-1.5">
-              <MapPin className="w-3.5 h-3.5 text-sky-400" />
-              <h2 className="text-base font-extrabold text-[var(--text-primary)]">
-                Davao City Weather
-              </h2>
+    <div className="min-h-screen bg-[var(--canvas-bg)] text-[var(--text-primary)] flex flex-col animate-page-enter select-none">
+      {/* Sticky Top Bar */}
+      <header className="sticky top-0 z-40 bg-[var(--header-bg)] backdrop-blur-xl border-b border-[var(--card-border)] px-4 pt-[max(env(safe-area-inset-top),0.75rem)] pb-3 shadow-xs">
+        <div className="max-w-2xl mx-auto flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            {onBack && (
+              <button
+                type="button"
+                onClick={onBack}
+                aria-label="Back to timetable"
+                title="Back"
+                className="min-w-[44px] min-h-[44px] p-2 rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)] text-[var(--text-primary)] hover:bg-[var(--nested-bg)] flex items-center justify-center transition-all cursor-pointer pressable shrink-0"
+              >
+                <ArrowLeft className="w-5 h-5" />
+              </button>
+            )}
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <MapPin className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                <h1 className="text-base font-extrabold text-[var(--text-primary)] truncate leading-tight">
+                  Davao City Weather
+                </h1>
+              </div>
+              <p className="text-[11px] text-[var(--text-secondary)] font-medium truncate">
+                Real-time heat index and campus commuter advisory
+              </p>
             </div>
-            <p className="text-[11px] text-[var(--text-secondary)] font-medium">
-              Real-time heat index and campus commuter advisory
-            </p>
           </div>
-        </div>
 
-        <button
-          type="button"
-          onClick={handleManualRefresh}
-          disabled={isLoading || isRefreshing}
-          aria-label="Refresh weather data"
-          className="p-2 rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-all cursor-pointer pressable"
-          title="Refresh Davao Weather"
-        >
-          <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-sky-400' : ''}`} />
-        </button>
-      </div>
+          <button
+            type="button"
+            onClick={handleManualRefresh}
+            disabled={isLoading || isRefreshing}
+            aria-label="Refresh weather data"
+            className="min-w-[44px] min-h-[44px] p-2 rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--nested-bg)] flex items-center justify-center transition-all cursor-pointer pressable shrink-0"
+            title="Refresh Davao Weather"
+          >
+            <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-sky-400' : ''}`} />
+          </button>
+        </div>
+      </header>
+
+      <div className="flex-1 max-w-2xl w-full mx-auto p-4 sm:p-6 pb-24 space-y-4">
 
       {/* Advisory Banner (if active) */}
       {advisory && (
@@ -412,6 +417,7 @@ export const WeatherPage: React.FC<WeatherPageProps> = ({ onBack }) => {
             <div className="text-[10px] text-[var(--text-secondary)]">Heat stroke imminent with continued exposure. In-person classes automatically suspended.</div>
           </div>
         </div>
+      </div>
       </div>
     </div>
   );

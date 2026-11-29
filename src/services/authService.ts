@@ -896,21 +896,20 @@ export const createAccountWithEmailPassword = async (
   }
 
   const prevSession = getSavedSession();
-  const resolvedCampus = campusId ?? (prevSession.isLoggedIn ? prevSession.campusId : '');
-
   const res = await postAuthJson<any>(`${EMAIL_OTP_API_URL}?action=verify_signup`, {
     action: 'verify_signup',
     email: cleanEmail,
     password,
     code: cleanCode,
-    campusId: resolvedCampus
+    campusId: ''
   });
 
   if (!res.ok || !res.data?.success) {
     throw new Error(res.data?.error || res.data?.message || 'Could not verify code and create account.');
   }
 
-  return completeEmailPasswordSession(res.data, cleanEmail, resolvedCampus, prevSession, options);
+  const effectiveCampus = res.data?.isSetupComplete ? (campusId ?? '') : '';
+  return completeEmailPasswordSession(res.data, cleanEmail, effectiveCampus, prevSession, options);
 };
 
 /**

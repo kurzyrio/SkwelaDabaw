@@ -1,30 +1,14 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, Suspense } from 'react';
 import { AlarmClock, X as CloseIcon } from 'lucide-react';
 import { Header } from './components/layout/Header';
 import { Navbar, NavigationTab } from './components/layout/Navbar';
 import { OfflineBanner } from './components/layout/OfflineBanner';
 import { ScheduleManager } from './components/schedule/ScheduleManager';
-import { JeepRouteFinder } from './components/jeep/JeepRouteFinder';
-import { StudentCommunityChat } from './components/chat/StudentCommunityChat';
-import { AnnouncementBoard } from './components/announcements/AnnouncementBoard';
-import { CommunityPostsPage } from './components/community/CommunityPostsPage';
-import { StudySpotFinder } from './components/spots/StudySpotFinder';
-import { BudgetTracker } from './components/budget/BudgetTracker';
-import { EmergencyDirectory } from './components/emergency/EmergencyDirectory';
-import { CalendarPage } from './components/calendar/CalendarPage';
 import { ScreenTapEffect } from './components/common/ScreenTapEffect';
-import { SettingsPage, UserSession } from './components/settings/SettingsPage';
+import type { UserSession } from './components/settings/SettingsPage';
 import { DedicatedOnboardingPage } from './components/auth/DedicatedOnboardingPage';
 import { SessionExpiredModal } from './components/auth/SessionExpiredModal';
 import { MissingProfileInfoModal } from './components/auth/MissingProfileInfoModal';
-import { AboutPage } from './components/about/AboutPage';
-import { ChangelogPage } from './components/changelog/ChangelogPage';
-import { StudentFeedbackPage } from './components/more/StudentFeedbackPage';
-import { ScheduleImportPage } from './components/schedule/ScheduleImportPage';
-import { GpaCalculatorPage } from './components/calculator/GpaCalculatorPage';
-import { TaskTrackerPage } from './components/tasks/TaskTrackerPage';
-import { WeatherPage } from './components/weather/WeatherPage';
-import { StudentHubPage } from './components/layout/StudentHubPage';
 import { BayaniSplashScreen } from './components/common/BayaniSplashScreen';
 import { BatteryOptimizationModal } from './components/common/BatteryOptimizationModal';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
@@ -65,6 +49,7 @@ import { requestNotificationPermission, refreshUnremovableClassNotification, sch
 import { useScheduleAlarm } from './hooks/useScheduleAlarm';
 import { useBackHandler } from './hooks/useBackHandler';
 import { useAntiSnooperEasterEgg } from './hooks/useAntiSnooperEasterEgg';
+import { useIosEdgeSwipeBack } from './hooks/useIosEdgeSwipeBack';
 import { forceUnlockBodyScroll } from './hooks/useBodyScrollLock';
 import { navigationManager, BackPriority } from './services/navigationManager';
 import { applyTheme, DEFAULT_THEME_ID, hydrateCustomThemes } from './themes';
@@ -73,6 +58,66 @@ import { ThemeInstallModal } from './components/themes/ThemeInstallModal';
 import { extractThemeIdFromUrl } from './services/themeDownloadService';
 import { initPwaRuntime, checkAuthRedirectAndEviction } from './services/pwaBootIntegration';
 import { subscribeToPwaUpdates, applyPwaUpdate } from './services/pwaLifecycle';
+import { IosInstallGuideModal, isIosInstallGuideSnoozed, snoozeIosInstallGuide } from './components/pwa/IosInstallGuideModal';
+import { isAndroidNative, isIosDevice, isStandalonePwa } from './utils/platform';
+
+const JeepRouteFinder = React.lazy(() =>
+  import('./components/jeep/JeepRouteFinder').then((m) => ({ default: m.JeepRouteFinder }))
+);
+const StudentCommunityChat = React.lazy(() =>
+  import('./components/chat/StudentCommunityChat').then((m) => ({ default: m.StudentCommunityChat }))
+);
+const AnnouncementBoard = React.lazy(() =>
+  import('./components/announcements/AnnouncementBoard').then((m) => ({ default: m.AnnouncementBoard }))
+);
+const CommunityPostsPage = React.lazy(() =>
+  import('./components/community/CommunityPostsPage').then((m) => ({ default: m.CommunityPostsPage }))
+);
+const StudySpotFinder = React.lazy(() =>
+  import('./components/spots/StudySpotFinder').then((m) => ({ default: m.StudySpotFinder }))
+);
+const BudgetTracker = React.lazy(() =>
+  import('./components/budget/BudgetTracker').then((m) => ({ default: m.BudgetTracker }))
+);
+const EmergencyDirectory = React.lazy(() =>
+  import('./components/emergency/EmergencyDirectory').then((m) => ({ default: m.EmergencyDirectory }))
+);
+const CalendarPage = React.lazy(() =>
+  import('./components/calendar/CalendarPage').then((m) => ({ default: m.CalendarPage }))
+);
+const SettingsPage = React.lazy(() =>
+  import('./components/settings/SettingsPage').then((m) => ({ default: m.SettingsPage }))
+);
+const AboutPage = React.lazy(() =>
+  import('./components/about/AboutPage').then((m) => ({ default: m.AboutPage }))
+);
+const ChangelogPage = React.lazy(() =>
+  import('./components/changelog/ChangelogPage').then((m) => ({ default: m.ChangelogPage }))
+);
+const StudentFeedbackPage = React.lazy(() =>
+  import('./components/more/StudentFeedbackPage').then((m) => ({ default: m.StudentFeedbackPage }))
+);
+const ScheduleImportPage = React.lazy(() =>
+  import('./components/schedule/ScheduleImportPage').then((m) => ({ default: m.ScheduleImportPage }))
+);
+const GpaCalculatorPage = React.lazy(() =>
+  import('./components/calculator/GpaCalculatorPage').then((m) => ({ default: m.GpaCalculatorPage }))
+);
+const TaskTrackerPage = React.lazy(() =>
+  import('./components/tasks/TaskTrackerPage').then((m) => ({ default: m.TaskTrackerPage }))
+);
+const WeatherPage = React.lazy(() =>
+  import('./components/weather/WeatherPage').then((m) => ({ default: m.WeatherPage }))
+);
+const StudentHubPage = React.lazy(() =>
+  import('./components/layout/StudentHubPage').then((m) => ({ default: m.StudentHubPage }))
+);
+
+const LazyViewFallback: React.FC = () => (
+  <div className="min-h-[40vh] w-full flex items-center justify-center p-8">
+    <div className="w-6 h-6 rounded-full border-2 border-[var(--card-border)] border-t-sky-500 animate-spin" />
+  </div>
+);
 
 export type AppView = 'main' | 'settings' | 'about' | 'changelog' | 'feedback' | 'import-schedule';
 
@@ -131,6 +176,8 @@ export function App() {
   const [pendingImportCode, setPendingImportCode] = useState<string | undefined>(undefined);
   const [pendingThemeInstallId, setPendingThemeInstallId] = useState<string | null>(null);
   const [pwaUpdateReady, setPwaUpdateReady] = useState<boolean>(false);
+  const [isIosInstallGuideOpen, setIsIosInstallGuideOpen] = useState<boolean>(false);
+  const hasAutoTriggeredIosGuideRef = useRef<boolean>(false);
 
   const { activeAlert, dismissAlert } = useScheduleAlarm();
 
@@ -253,6 +300,37 @@ export function App() {
     BackPriority.MODAL,
     'app_announcement_popup'
   );
+
+  // Global iOS PWA left-edge swipe back across subviews & non-root tabs
+  useIosEdgeSwipeBack({
+    enabled:
+      !Capacitor.isNativePlatform() &&
+      isIosDevice() &&
+      !showSplashScreen &&
+      !isOnboardingOpen &&
+      (currentView !== 'main' || activeTab !== 'schedule'),
+    onBack: () => {
+      navigationManager.dispatchBackPress();
+    }
+  });
+
+  // Auto-surface iOS Add-to-Home-Screen guide once splash & onboarding complete (respecting 7-day snooze)
+  useEffect(() => {
+    if (hasAutoTriggeredIosGuideRef.current) return;
+    if (Capacitor.isNativePlatform() || !isIosDevice() || isStandalonePwa() || isIosInstallGuideSnoozed()) {
+      return;
+    }
+    if (showSplashScreen || isOnboardingOpen) return;
+    if (appConfig?.maintenance?.enabled && !isMaintenanceBypassed) return;
+
+    hasAutoTriggeredIosGuideRef.current = true;
+    const timer = setTimeout(() => {
+      if (!isIosInstallGuideSnoozed() && !isStandalonePwa()) {
+        setIsIosInstallGuideOpen(true);
+      }
+    }, 450);
+    return () => clearTimeout(timer);
+  }, [showSplashScreen, isOnboardingOpen, appConfig?.maintenance?.enabled, isMaintenanceBypassed]);
 
   // Subscribe to root double-tap exit toast visibility
   useEffect(() => {
@@ -525,21 +603,20 @@ export function App() {
 
   // Check Battery Optimization Exemption on Android so background alarms fire reliably
   useEffect(() => {
+    if (!isAndroidNative()) return;
     const checkBattery = async () => {
-      if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
-        const dismissedStr = localStorage.getItem('skwela_battery_prompt_dismissed');
-        if (dismissedStr) {
-          const dismissedAt = parseInt(dismissedStr, 10);
-          if (Date.now() - dismissedAt < 3 * 24 * 60 * 60 * 1000) {
-            return;
-          }
+      const dismissedStr = localStorage.getItem('skwela_battery_prompt_dismissed');
+      if (dismissedStr) {
+        const dismissedAt = parseInt(dismissedStr, 10);
+        if (Date.now() - dismissedAt < 3 * 24 * 60 * 60 * 1000) {
+          return;
         }
-        const isActive = await isBatteryExemptionActive();
-        if (!isActive) {
-          setTimeout(() => {
-            setIsBatteryModalOpen(true);
-          }, 1500);
-        }
+      }
+      const isActive = await isBatteryExemptionActive();
+      if (!isActive) {
+        setTimeout(() => {
+          setIsBatteryModalOpen(true);
+        }, 1500);
       }
     };
     checkBattery();
@@ -792,6 +869,7 @@ export function App() {
 
   // Initialize native Eagle Overlay lifecycle listeners (auto-resume on app focus, return from settings)
   useEffect(() => {
+    if (!isAndroidNative()) return;
     const cleanup = initOverlayLifecycle();
     const overlayInterval = setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
@@ -955,18 +1033,20 @@ export function App() {
       return (
         <div key="settings" className="animate-page-enter">
           <ErrorBoundary fallbackTitle="Settings" onGoBack={handleBackView} onReset={() => setCurrentView('main')}>
-            <SettingsPage
-              userSession={userSession}
-              onUpdateSession={handleUpdateSession}
-              onLogout={handleLogout}
-              onStartFreshOnboarding={handleStartFreshOnboarding}
-              currentTheme={theme}
-              onChangeTheme={setTheme}
-              onBack={handleBackView}
-              onOpenAbout={() => navigateToView('about')}
-              onOpenChangelog={() => navigateToView('changelog')}
-              onOpenFeedback={() => navigateToView('feedback')}
-            />
+            <Suspense fallback={<LazyViewFallback />}>
+              <SettingsPage
+                userSession={userSession}
+                onUpdateSession={handleUpdateSession}
+                onLogout={handleLogout}
+                onStartFreshOnboarding={handleStartFreshOnboarding}
+                currentTheme={theme}
+                onChangeTheme={setTheme}
+                onBack={handleBackView}
+                onOpenAbout={() => navigateToView('about')}
+                onOpenChangelog={() => navigateToView('changelog')}
+                onOpenFeedback={() => navigateToView('feedback')}
+              />
+            </Suspense>
           </ErrorBoundary>
         </div>
       );
@@ -976,10 +1056,12 @@ export function App() {
       return (
         <div key="about" className="animate-page-enter">
           <ErrorBoundary fallbackTitle="About" onGoBack={handleBackView} onReset={() => setCurrentView('main')}>
-            <AboutPage 
-              onBack={handleBackView}
-              onOpenChangelog={() => navigateToView('changelog')}
-            />
+            <Suspense fallback={<LazyViewFallback />}>
+              <AboutPage 
+                onBack={handleBackView}
+                onOpenChangelog={() => navigateToView('changelog')}
+              />
+            </Suspense>
           </ErrorBoundary>
         </div>
       );
@@ -989,10 +1071,12 @@ export function App() {
       return (
         <div key="changelog" className="animate-page-enter">
           <ErrorBoundary fallbackTitle="Changelog" onGoBack={handleBackView} onReset={() => setCurrentView('main')}>
-            <ChangelogPage 
-              onBack={handleBackView} 
-              onOpenAbout={() => navigateToView('about')}
-            />
+            <Suspense fallback={<LazyViewFallback />}>
+              <ChangelogPage 
+                onBack={handleBackView} 
+                onOpenAbout={() => navigateToView('about')}
+              />
+            </Suspense>
           </ErrorBoundary>
         </div>
       );
@@ -1002,10 +1086,12 @@ export function App() {
       return (
         <div key="feedback" className="animate-page-enter">
           <ErrorBoundary fallbackTitle="Feedback" onGoBack={handleBackView} onReset={() => setCurrentView('main')}>
-            <StudentFeedbackPage 
-              onBack={handleBackView}
-              onOpenSettings={() => navigateToView('settings')}
-            />
+            <Suspense fallback={<LazyViewFallback />}>
+              <StudentFeedbackPage 
+                onBack={handleBackView}
+                onOpenSettings={() => navigateToView('settings')}
+              />
+            </Suspense>
           </ErrorBoundary>
         </div>
       );
@@ -1015,26 +1101,29 @@ export function App() {
       return (
         <div key="import-schedule" className="animate-page-enter">
           <ErrorBoundary fallbackTitle="Schedule Import" onGoBack={handleBackView} onReset={() => navigateToTab('schedule')}>
-            <ScheduleImportPage
-              onBack={handleBackView}
-              initialCode={pendingImportCode}
-              onImportComplete={() => {
-                setPendingImportCode(undefined);
-                handleBackView();
-                navigateToTab('schedule');
-              }}
-            />
+            <Suspense fallback={<LazyViewFallback />}>
+              <ScheduleImportPage
+                onBack={handleBackView}
+                initialCode={pendingImportCode}
+                onImportComplete={() => {
+                  setPendingImportCode(undefined);
+                  handleBackView();
+                  navigateToTab('schedule');
+                }}
+              />
+            </Suspense>
           </ErrorBoundary>
         </div>
       );
     }
 
     const isFullScreenMap = activeTab === 'jeep' && isJeepMapFullScreen;
+    const isSelfHeaderTab = activeTab === 'weather' || activeTab === 'about';
 
     return (
       <div className={`skwela-app-shell relative z-10 min-h-screen bg-[var(--canvas-bg)] text-[var(--text-primary)] flex flex-col transition-colors ${(activeTab === 'chat' || isFullScreenMap) ? 'h-[100dvh] overflow-hidden' : ''}`}>
         {/* Top Header */}
-        {!isFullScreenMap && activeTab !== 'chat' && (
+        {!isFullScreenMap && activeTab !== 'chat' && !isSelfHeaderTab && (
           <Header
             onOpenSettings={() => navigateToView('settings')}
             onOpenEmergency={() => navigateToTab('emergency')}
@@ -1045,12 +1134,12 @@ export function App() {
         )}
 
         {/* Remote Global Broadcast Banner */}
-        {!isFullScreenMap && activeTab !== 'chat' && (
+        {!isFullScreenMap && activeTab !== 'chat' && !isSelfHeaderTab && (
           <GlobalBroadcastBanner config={appConfig.globalBanner} />
         )}
 
         {/* Offline Status Alert */}
-        {!isFullScreenMap && activeTab !== 'chat' && (
+        {!isFullScreenMap && activeTab !== 'chat' && !isSelfHeaderTab && (
           <OfflineBanner />
         )}
 
@@ -1060,7 +1149,9 @@ export function App() {
             ? 'max-w-none w-full h-full p-0 flex flex-col overflow-hidden min-h-0'
             : activeTab === 'chat'
               ? 'max-w-none w-full p-0 flex flex-col overflow-hidden min-h-0'
-              : 'max-w-6xl px-4 sm:px-6 py-3 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-8'
+              : isSelfHeaderTab
+                ? 'max-w-none w-full p-0 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-8'
+                : 'max-w-6xl px-4 sm:px-6 py-3 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-8'
         }`}>
           {/* Navigation Tabs */}
           {!isFullScreenMap && (
@@ -1084,7 +1175,7 @@ export function App() {
           {/* Tab Panels */}
           <div 
             key={activeTab} 
-            className={`${(activeTab === 'chat' || isFullScreenMap) ? 'flex-1 min-h-0 flex flex-col overflow-hidden w-full h-full' : 'mt-2 animate-page-enter'}`}
+            className={`${(activeTab === 'chat' || isFullScreenMap) ? 'flex-1 min-h-0 flex flex-col overflow-hidden w-full h-full' : isSelfHeaderTab ? 'animate-page-enter' : 'mt-2 animate-page-enter'}`}
           >
             {activeTab === 'schedule' && (
               <ErrorBoundary fallbackTitle="Class Schedule" onGoBack={handleBackTab} onReset={() => navigateToTab('schedule')}>
@@ -1093,94 +1184,120 @@ export function App() {
             )}
             {activeTab === 'tasks' && (
               <ErrorBoundary fallbackTitle="Tasks" onGoBack={handleBackTab} onReset={() => navigateToTab('schedule')}>
-                <TaskTrackerPage />
+                <Suspense fallback={<LazyViewFallback />}>
+                  <TaskTrackerPage />
+                </Suspense>
               </ErrorBoundary>
             )}
             {activeTab === 'tools' && (
               <ErrorBoundary fallbackTitle="Student Hub" onGoBack={handleBackTab} onReset={() => navigateToTab('schedule')}>
-                <StudentHubPage 
-                  onSelectTool={(tab) => {
-                    if (tab === 'settings') {
-                      navigateToView('settings');
-                    } else if (tab === 'about') {
-                      navigateToView('about');
-                    } else {
-                      navigateToTab(tab);
-                    }
-                  }} 
-                  onOpenFeedback={() => navigateToView('feedback')} 
-                />
+                <Suspense fallback={<LazyViewFallback />}>
+                  <StudentHubPage 
+                    onSelectTool={(tab) => {
+                      if (tab === 'settings') {
+                        navigateToView('settings');
+                      } else if (tab === 'about') {
+                        navigateToView('about');
+                      } else {
+                        navigateToTab(tab);
+                      }
+                    }} 
+                    onOpenFeedback={() => navigateToView('feedback')} 
+                  />
+                </Suspense>
               </ErrorBoundary>
             )}
             {(activeTab === 'gpa' || activeTab === 'grades') && (
               <ErrorBoundary fallbackTitle="GPA Calculator" onGoBack={handleBackTab} onReset={() => navigateToTab('schedule')}>
-                <GpaCalculatorPage />
+                <Suspense fallback={<LazyViewFallback />}>
+                  <GpaCalculatorPage />
+                </Suspense>
               </ErrorBoundary>
             )}
             {activeTab === 'calendar' && (
               <ErrorBoundary fallbackTitle="Calendar" onGoBack={handleBackTab} onReset={() => navigateToTab('schedule')}>
-                <CalendarPage />
+                <Suspense fallback={<LazyViewFallback />}>
+                  <CalendarPage />
+                </Suspense>
               </ErrorBoundary>
             )}
             {activeTab === 'jeep' && (
               <ErrorBoundary fallbackTitle="Jeepney Transit" onGoBack={handleBackTab} onReset={() => navigateToTab('schedule')}>
-                <JeepRouteFinder 
-                  onFullScreenChange={setIsJeepMapFullScreen}
-                />
+                <Suspense fallback={<LazyViewFallback />}>
+                  <JeepRouteFinder 
+                    onFullScreenChange={setIsJeepMapFullScreen}
+                  />
+                </Suspense>
               </ErrorBoundary>
             )}
             {activeTab === 'announcements' && (
               <ErrorBoundary fallbackTitle="Announcements" onGoBack={handleBackTab} onReset={() => navigateToTab('schedule')}>
-                <AnnouncementBoard 
-                  userSession={userSession} 
-                  onNavigateToCommunity={() => navigateToTab('community')} 
-                />
+                <Suspense fallback={<LazyViewFallback />}>
+                  <AnnouncementBoard 
+                    userSession={userSession} 
+                    onNavigateToCommunity={() => navigateToTab('community')} 
+                  />
+                </Suspense>
               </ErrorBoundary>
             )}
             {activeTab === 'community' && (
               <ErrorBoundary fallbackTitle="Community Discussions" onGoBack={handleBackTab} onReset={() => navigateToTab('schedule')}>
-                <CommunityPostsPage 
-                  userSession={userSession} 
-                  onOpenAuth={() => setIsOnboardingOpen(true)} 
-                />
+                <Suspense fallback={<LazyViewFallback />}>
+                  <CommunityPostsPage 
+                    userSession={userSession} 
+                    onOpenAuth={() => setIsOnboardingOpen(true)} 
+                  />
+                </Suspense>
               </ErrorBoundary>
             )}
             {activeTab === 'chat' && (
               <ErrorBoundary fallbackTitle="Community Chat" onGoBack={handleBackTab} onReset={() => navigateToTab('schedule')}>
-                <StudentCommunityChat 
-                  userSession={userSession} 
-                  onBack={handleBackTab}
-                  onNavigateTab={navigateToTab}
-                  onOpenAuth={() => setIsOnboardingOpen(true)}
-                />
+                <Suspense fallback={<LazyViewFallback />}>
+                  <StudentCommunityChat 
+                    userSession={userSession} 
+                    onBack={handleBackTab}
+                    onNavigateTab={navigateToTab}
+                    onOpenAuth={() => setIsOnboardingOpen(true)}
+                  />
+                </Suspense>
               </ErrorBoundary>
             )}
             {activeTab === 'spots' && (
               <ErrorBoundary fallbackTitle="Study Spots" onGoBack={handleBackTab} onReset={() => navigateToTab('schedule')}>
-                <StudySpotFinder />
+                <Suspense fallback={<LazyViewFallback />}>
+                  <StudySpotFinder />
+                </Suspense>
               </ErrorBoundary>
             )}
             {activeTab === 'budget' && (
               <ErrorBoundary fallbackTitle="Budget Tracker" onGoBack={handleBackTab} onReset={() => navigateToTab('schedule')}>
-                <BudgetTracker />
+                <Suspense fallback={<LazyViewFallback />}>
+                  <BudgetTracker />
+                </Suspense>
               </ErrorBoundary>
             )}
             {activeTab === 'emergency' && (
               <ErrorBoundary fallbackTitle="Emergency Directory" onGoBack={handleBackTab} onReset={() => navigateToTab('schedule')}>
-                <EmergencyDirectory />
+                <Suspense fallback={<LazyViewFallback />}>
+                  <EmergencyDirectory />
+                </Suspense>
               </ErrorBoundary>
             )}
             {activeTab === 'about' && (
               <ErrorBoundary fallbackTitle="About" onGoBack={handleBackTab} onReset={() => navigateToTab('schedule')}>
-                <AboutPage 
-                  onBack={() => navigateToTab('schedule')} 
-                  onOpenChangelog={() => navigateToView('changelog')} 
-                />
+                <Suspense fallback={<LazyViewFallback />}>
+                  <AboutPage 
+                    onBack={() => navigateToTab('schedule')} 
+                    onOpenChangelog={() => navigateToView('changelog')} 
+                  />
+                </Suspense>
               </ErrorBoundary>
             )}
             {activeTab === 'weather' && (
               <ErrorBoundary fallbackTitle="Weather" onGoBack={handleBackTab} onReset={() => navigateToTab('schedule')}>
-                <WeatherPage onBack={() => navigateToTab('schedule')} />
+                <Suspense fallback={<LazyViewFallback />}>
+                  <WeatherPage onBack={() => navigateToTab('schedule')} />
+                </Suspense>
               </ErrorBoundary>
             )}
           </div>
@@ -1284,11 +1401,24 @@ export function App() {
         />
       )}
 
-      {/* Battery Optimization Exemption Modal */}
-      <BatteryOptimizationModal
-        isOpen={isBatteryModalOpen}
-        onClose={() => setIsBatteryModalOpen(false)}
-      />
+      {/* Battery Optimization Exemption Modal (Android Native Only) */}
+      {isAndroidNative() && (
+        <BatteryOptimizationModal
+          isOpen={isBatteryModalOpen}
+          onClose={() => setIsBatteryModalOpen(false)}
+        />
+      )}
+
+      {/* iOS Safari / In-App Browser Home Screen Install Guide (7-day snooze on dismiss) */}
+      {!Capacitor.isNativePlatform() && isIosDevice() && !isStandalonePwa() && (
+        <IosInstallGuideModal
+          isOpen={isIosInstallGuideOpen}
+          onClose={() => {
+            snoozeIosInstallGuide(7);
+            setIsIosInstallGuideOpen(false);
+          }}
+        />
+      )}
 
       {/* Community Theme Install Modal (Deep Link / App Link / QR Code) */}
       <ThemeInstallModal

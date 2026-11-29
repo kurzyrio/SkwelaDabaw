@@ -87,7 +87,6 @@ import {
   checkUserHasFirebasePassword
 } from '../../services/authService';
 import { isAndroidNative, isIosDevice, isStandalonePwa } from '../../utils/platform';
-import { useIosEdgeSwipeBack } from '../../hooks/useIosEdgeSwipeBack';
 import {
   getOfflineTransitPackStatus,
   downloadOfflineTransitPack,
@@ -522,6 +521,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   useBackHandler(isImportModalOpen, () => setIsImportModalOpen(false), BackPriority.MODAL, 'settings_import');
   useBackHandler(isDeleteModalOpen, () => setIsDeleteModalOpen(false), BackPriority.MODAL, 'settings_delete_account');
   useBackHandler(isEditingUsername, () => setIsEditingUsername(false), BackPriority.MODAL, 'settings_edit_username');
+  useBackHandler(isNotifSettingsModalOpen, () => setIsNotifSettingsModalOpen(false), BackPriority.MODAL, 'settings_notif_modal');
 
   // Background Scroll Lock safely managed via reference counting
   // isEditingUsername is an inline card (not a modal)
@@ -903,12 +903,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [liveUserRecord, setLiveUserRecord] = useState<UserAccountRecord | null>(null);
   const [legalModalTab, setLegalModalTab] = useState<'terms' | 'privacy' | null>(null);
 
-  // iOS PWA 24px left-edge swipe back across Settings & subviews
-  useIosEdgeSwipeBack({
-    enabled: !isAnyModalActive && !legalModalTab && !isThemeQrOpen && !pendingInstallThemeId,
-    onBack: activeCategory !== null ? () => setActiveCategory(null) : onBack
-  });
-
   useEffect(() => {
     const clean = newUsernameInput.trim().toLowerCase();
     if (!clean || clean === (userSession.username || '').toLowerCase()) {
@@ -967,7 +961,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const resolvePostAuthLogin = useCallback(async (
     authSession: StudentAuthSession,
     prevSessionBeforeLogin: StudentAuthSession,
-    isFromGuest: boolean
+    isFromGuest: boolean,
+    authMeta?: { authMode?: 'signin' | 'signup' }
   ): Promise<void> => {
     const checkResult = await checkExistingUserDetailed(authSession.uid || '', authSession.email || '');
     if (checkResult.state === 'NETWORK_OR_DB_ERROR') {
@@ -987,31 +982,46 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       hydratedCloudScheduleCount = await db.schedules.count();
     } catch (_) {}
 
-    const hasCloudData = Boolean(
+    const isFreshSignup = authMeta?.authMode === 'signup' && !(existingCloud?.isSetupComplete);
+    const hasValidCloudUsername = Boolean(
+      existingCloud?.username &&
+      existingCloud.username.trim().length > 0 &&
+      !/^student_[a-f0-9]{6,16}$/i.test(existingCloud.username.trim())
+    );
+    const hasValidCloudDisplayName = Boolean(
+      existingCloud?.displayName &&
+      existingCloud.displayName.trim().length > 0 &&
+      existingCloud.displayName !== 'Davao Student' &&
+      existingCloud.displayName !== 'Student'
+    );
+
+    const hasCloudData = !isFreshSignup && Boolean(
       existingCloud &&
       (checkResult.state === 'PROFILE_COMPLETE' ||
-       checkResult.isReturningAccount ||
+       (checkResult.isReturningAccount && (existingCloud.isSetupComplete || (hasValidCloudUsername && hasValidCloudDisplayName))) ||
        existingCloud.isSetupComplete ||
-       (existingCloud.username && existingCloud.username.trim().length > 0 && !/^student_[a-f0-9]{6,16}$/i.test(existingCloud.username.trim())) ||
-       (existingCloud.displayName && existingCloud.displayName.trim().length > 0 && existingCloud.displayName !== 'Davao Student' && existingCloud.displayName !== 'Student') ||
+       (hasValidCloudUsername && hasValidCloudDisplayName) ||
        hydratedCloudScheduleCount > 0)
     );
 
     if (isFromGuest) {
       const guestCounts = getPendingGuestDataCounts();
-      setPendingGuestCounts(guestCounts);
-      setPendingGuestSessionSnapshot(prevSessionBeforeLogin);
-      setPendingGoogleSession(authSession);
+      if (hasCloudData || guestCounts.total > 0) {
+        setPendingGuestCounts(guestCounts);
+        setPendingGuestSessionSnapshot(prevSessionBeforeLogin);
+        setPendingGoogleSession(authSession);
 
-      if (hasCloudData && existingCloud) {
-        setPendingCloudUser(existingCloud);
-        setAccountLinkMode('existing-account');
-      } else {
-        setPendingCloudUser(null);
-        setAccountLinkMode('new-account');
+        if (hasCloudData && existingCloud) {
+          setPendingCloudUser(existingCloud);
+          setAccountLinkMode('existing-account');
+        } else {
+          setPendingCloudUser(null);
+          setAccountLinkMode('new-account');
+        }
+        setIsAccountLinkSyncModalOpen(true);
+        return;
       }
-      setIsAccountLinkSyncModalOpen(true);
-      return;
+      clearPendingGuestData();
     }
 
     setDeferredGuestChoicePending(false);
@@ -1040,19 +1050,38 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       return;
     }
 
-    const merged: StudentAuthSession = {
-      ...authSession,
-      campusId: userSession.campusId,
-      course: userSession.course || 'Enrolled Student',
-      yearLevel: userSession.yearLevel || 'College Student',
-      studentId: userSession.studentId || ''
+    const cleanName = authSession.name && authSession.name !== 'Davao Student' && authSession.name !== 'Student'
+      ? authSession.name
+      : '';
+    const cleanUsername = authSession.username && !/^student_[a-f0-9]{6,16}$/i.test(authSession.username)
+      ? authSession.username
+      : '';
+    const freshOnboardingSession: StudentAuthSession = {
+      isLoggedIn: true,
+      uid: authSession.uid,
+      name: cleanName,
+      username: cleanUsername,
+      email: authSession.email || '',
+      avatar: authSession.avatar || '',
+      campusId: '',
+      studentId: '',
+      course: '',
+      yearLevel: 'Freshman',
+      role: 'student',
+      age: undefined,
+      gender: undefined
     };
-    saveSession(merged);
-    setOnboardingCompleted(true);
-    await saveUserProfile(merged);
-    await syncLocalDataToCloud(merged);
-    onUpdateSession(merged);
-  }, [onUpdateSession, userSession.campusId, userSession.course, userSession.studentId, userSession.yearLevel]);
+
+    clearPendingGuestData();
+    setOnboardingCompleted(false);
+    sessionStorage.removeItem('skwela_session_checked');
+    saveSession(freshOnboardingSession);
+    if (onStartFreshOnboarding) {
+      onStartFreshOnboarding(freshOnboardingSession);
+    } else {
+      onUpdateSession(freshOnboardingSession);
+    }
+  }, [onStartFreshOnboarding, onUpdateSession, userSession.campusId, userSession.course, userSession.yearLevel]);
 
   const handleGoogleLogin = async () => {
     setIsLoggingIn(true);
@@ -1093,14 +1122,17 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     setIsEmailAuthOpen(true);
   };
 
-  const handleEmailAuthSuccess = async (emailSession: StudentAuthSession) => {
+  const handleEmailAuthSuccess = async (
+    emailSession: StudentAuthSession,
+    authMeta?: { authMode: 'signin' | 'signup' }
+  ) => {
     setIsEmailAuthOpen(false);
     setIsLoggingIn(true);
     showProcessing('Authenticating • Please wait', 'Syncing your SkwelaDabaw account');
     const prevSessionBeforeLogin = prevGuestSessionRef.current || getSavedSession();
     const isFromGuest = !prevSessionBeforeLogin.isLoggedIn;
     try {
-      await resolvePostAuthLogin(emailSession, prevSessionBeforeLogin, isFromGuest);
+      await resolvePostAuthLogin(emailSession, prevSessionBeforeLogin, isFromGuest, authMeta);
       checkUserHasFirebasePassword().then(setHasAccountPassword).catch(() => {});
     } catch (err: any) {
       console.error('Email login error:', err);
@@ -1201,32 +1233,50 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         );
         const resolvedUsername = hasRealUsername ? guestUsername : '';
 
+        const rawGuestName = guestProfile.name && guestProfile.name !== 'Student' && guestProfile.name !== 'Davao Student' ? guestProfile.name : '';
+        const rawSessionName = pendingGoogleSession.name && pendingGoogleSession.name !== 'Student' && pendingGoogleSession.name !== 'Davao Student'
+          ? pendingGoogleSession.name
+          : '';
         const merged: StudentAuthSession = {
           isLoggedIn: true,
           uid: pendingGoogleSession.uid,
-          name: pendingGoogleSession.name || guestProfile.name || 'Student',
+          name: rawSessionName || rawGuestName || '',
           username: resolvedUsername,
           email: pendingGoogleSession.email || '',
           avatar: pendingGoogleSession.avatar || guestProfile.avatar || '',
           campusId: guestProfile.campusId || '',
           studentId: guestProfile.studentId || '',
-          course: guestProfile.course || 'Enrolled Student',
+          course: guestProfile.course || '',
           yearLevel: guestProfile.yearLevel || 'Freshman',
           role: guestProfile.role || 'student',
           age: guestProfile.age,
           gender: guestProfile.gender
         };
 
-        saveSession(merged);
-        setOnboardingCompleted(true);
         await restorePendingGuestDataToDexie({ markPendingForSync: true });
 
         const needsProfileCompletion = !resolvedUsername || !merged.gender || !merged.age || merged.age <= 0;
         if (needsProfileCompletion) {
+          saveSession(merged);
+          setOnboardingCompleted(false);
           sessionStorage.removeItem('skwela_session_checked');
-        } else {
-          sessionStorage.setItem('skwela_session_checked', 'true');
+          clearPendingGuestData();
+          setDeferredGuestChoicePending(false);
+          setIsAccountLinkSyncModalOpen(false);
+          setPendingCloudUser(null);
+          setPendingGoogleSession(null);
+          setPendingGuestSessionSnapshot(null);
+          if (onStartFreshOnboarding) {
+            onStartFreshOnboarding(merged);
+          } else {
+            onUpdateSession(merged);
+          }
+          return;
         }
+
+        saveSession(merged);
+        setOnboardingCompleted(true);
+        sessionStorage.setItem('skwela_session_checked', 'true');
 
         await runBoundedCloudSync(async () => {
           await saveUserProfile(merged);

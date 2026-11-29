@@ -188,17 +188,25 @@ export const DedicatedOnboardingPage: React.FC<DedicatedOnboardingPageProps> = (
 
   useEffect(() => {
     if (initialGoogleSession) {
+      const cleanName = initialGoogleSession.name && initialGoogleSession.name !== 'Davao Student' && initialGoogleSession.name !== 'Student'
+        ? initialGoogleSession.name
+        : '';
+      const cleanUser = initialGoogleSession.username && !/^student_[a-f0-9]{6,16}$/i.test(initialGoogleSession.username)
+        ? initialGoogleSession.username
+        : suggestUsernameFromGoogle(initialGoogleSession);
       setIsLoggedInWithGoogle(true);
       setAgreedToTerms(true);
-      setDisplayName(initialGoogleSession.name || '');
+      setDisplayName(cleanName);
       setUserEmail(initialGoogleSession.email || '');
       setUserAvatar(initialGoogleSession.avatar || '');
       setUserUid(initialGoogleSession.uid || `user-${Date.now()}`);
-      setCampusId('');
-      setCourse('');
-      setYearLevel('Freshman');
-      setRole('student');
-      setUsername(suggestUsernameFromGoogle(initialGoogleSession));
+      setCampusId(initialGoogleSession.campusId || '');
+      setCourse(initialGoogleSession.course && initialGoogleSession.course !== 'Enrolled Student' ? initialGoogleSession.course : '');
+      setYearLevel(initialGoogleSession.yearLevel || 'Freshman');
+      setRole((initialGoogleSession.role as 'student' | 'teacher') || 'student');
+      if (initialGoogleSession.age && initialGoogleSession.age >= 13) setAge(initialGoogleSession.age);
+      if (initialGoogleSession.gender) setGender(initialGoogleSession.gender);
+      setUsername(cleanUser);
       setStep(2);
     }
   }, [initialGoogleSession]);
@@ -468,7 +476,8 @@ export const DedicatedOnboardingPage: React.FC<DedicatedOnboardingPageProps> = (
   const resolveAuthenticatedSession = async (
     session: StudentAuthSession,
     prevSessionBeforeLogin: StudentAuthSession,
-    isFromActiveGuest: boolean
+    isFromActiveGuest: boolean,
+    authMeta?: { authMode?: 'signin' | 'signup' }
   ): Promise<void> => {
     // Deep account check with strict 4-state discrimination
     const checkResult = await checkExistingUserDetailed(session.uid || '', session.email || '');
@@ -506,52 +515,56 @@ export const DedicatedOnboardingPage: React.FC<DedicatedOnboardingPageProps> = (
     );
 
     const hasHydratedCloudAccount = Boolean(
-      (hydratedSession?.isLoggedIn && hydratedSession?.uid === session.uid && (
-        (hydratedSession.username && !/^student_[a-f0-9]{6,16}$/i.test(hydratedSession.username)) ||
-        Boolean(hydratedSession.campusId) ||
-        (hydratedSession.age && hydratedSession.age > 0) ||
-        Boolean(hydratedSession.gender) ||
+      hydratedSession?.isLoggedIn &&
+      hydratedSession?.uid === session.uid &&
+      (
+        (hydratedSession.username && !/^student_[a-f0-9]{6,16}$/i.test(hydratedSession.username) && !isPlaceholderName) ||
         hydratedScheduleCount > 0
-      ))
+      )
     );
 
-    const isReturningExistingAccount = Boolean(
+    const isFreshEmailSignup = authMeta?.authMode === 'signup' && !isRealReturningUser && checkResult.state !== 'PROFILE_COMPLETE';
+
+    const isReturningExistingAccount = !isFreshEmailSignup && Boolean(
       isRealReturningUser ||
-      (checkResult.isReturningAccount && existing) ||
+      (checkResult.isReturningAccount && existing && existing.isSetupComplete === true) ||
       hasHydratedCloudAccount
     );
 
-    // Active Guest routed here (e.g. from Community Posts or Campus Chat) -> ALWAYS let them explicitly choose
+    // Active Guest routed here -> only show sync prompt when existing account or actual guest data exists
     if (isFromActiveGuest) {
       const guestCounts = getPendingGuestDataCounts();
-      setPendingGuestCounts(guestCounts);
-      setPendingGuestSessionSnapshot(prevSessionBeforeLogin);
-      setPendingGoogleSession(session);
+      if (isReturningExistingAccount || guestCounts.total > 0) {
+        setPendingGuestCounts(guestCounts);
+        setPendingGuestSessionSnapshot(prevSessionBeforeLogin);
+        setPendingGoogleSession(session);
 
-      if (isReturningExistingAccount) {
-        const cloudRecord: UserAccountRecord = existing || {
-          uid: hydratedSession?.uid || session.uid || '',
-          email: hydratedSession?.email || session.email || '',
-          username: hydratedSession?.username || '',
-          displayName: hydratedSession?.name || session.name || 'Student',
-          avatar: hydratedSession?.avatar || session.avatar || '',
-          campusId: hydratedSession?.campusId || '',
-          course: hydratedSession?.course || 'Enrolled Student',
-          yearLevel: hydratedSession?.yearLevel || 'College Student',
-          role: (hydratedSession?.role as any) || 'student',
-          createdAt: '',
-          updatedAt: '',
-          age: hydratedSession?.age,
-          gender: hydratedSession?.gender
-        };
-        setPendingCloudUser(cloudRecord);
-        setAccountLinkMode('existing-account');
-      } else {
-        setPendingCloudUser(null);
-        setAccountLinkMode('new-account');
+        if (isReturningExistingAccount) {
+          const cloudRecord: UserAccountRecord = existing || {
+            uid: hydratedSession?.uid || session.uid || '',
+            email: hydratedSession?.email || session.email || '',
+            username: hydratedSession?.username || '',
+            displayName: hydratedSession?.name || session.name || 'Student',
+            avatar: hydratedSession?.avatar || session.avatar || '',
+            campusId: hydratedSession?.campusId || '',
+            course: hydratedSession?.course || 'Enrolled Student',
+            yearLevel: hydratedSession?.yearLevel || 'College Student',
+            role: (hydratedSession?.role as any) || 'student',
+            createdAt: '',
+            updatedAt: '',
+            age: hydratedSession?.age,
+            gender: hydratedSession?.gender
+          };
+          setPendingCloudUser(cloudRecord);
+          setAccountLinkMode('existing-account');
+        } else {
+          setPendingCloudUser(null);
+          setAccountLinkMode('new-account');
+        }
+        setIsAccountLinkSyncModalOpen(true);
+        return;
       }
-      setIsAccountLinkSyncModalOpen(true);
-      return;
+      clearPendingGuestData();
     }
 
     setDeferredGuestChoicePending(false);
@@ -616,22 +629,23 @@ export const DedicatedOnboardingPage: React.FC<DedicatedOnboardingPageProps> = (
     }
 
     // Confirmed BRAND NEW ACCOUNT: proceed cleanly to Step 2 onboarding (prefilling any available data)
+    setOnboardingCompleted(false);
+    sessionStorage.removeItem('skwela_session_checked');
     setIsLoggedInWithGoogle(true);
-    setDisplayName(!isPlaceholderName ? resolvedExistingName : (session.name !== 'Student' ? session.name : ''));
+    setAgreedToTerms(true);
+    setDisplayName(!isPlaceholderName ? resolvedExistingName : '');
     setUserEmail(session.email);
     if (session.avatar) setUserAvatar(session.avatar);
     setUserUid(session.uid || `user-${Date.now()}`);
     if (existing?.campusId) setCampusId(existing.campusId);
-    if (existing?.course) setCourse(existing.course);
+    if (existing?.course && existing.course !== 'Enrolled Student') setCourse(existing.course);
     if (existing?.yearLevel) setYearLevel(existing.yearLevel);
     if (existing?.age && existing.age >= 13) setAge(existing.age);
     if (existing?.gender) setGender(existing.gender);
     if (existing?.role === 'teacher' || existing?.role === 'student') setRole(existing.role);
 
-    if (!username) {
-      const suggested = (!isAutoGenerated && rawUsername) || suggestUsernameFromGoogle(session);
-      setUsername(suggested || 'student_user');
-    }
+    const suggested = (!isAutoGenerated && rawUsername) || suggestUsernameFromGoogle(session);
+    setUsername(suggested || 'student_user');
 
     goToStep(2);
   };
@@ -693,7 +707,10 @@ export const DedicatedOnboardingPage: React.FC<DedicatedOnboardingPageProps> = (
     setIsEmailAuthOpen(true);
   };
 
-  const handleEmailAuthenticated = async (session: StudentAuthSession) => {
+  const handleEmailAuthenticated = async (
+    session: StudentAuthSession,
+    meta?: { authMode: 'signin' | 'signup' }
+  ) => {
     setIsEmailAuthOpen(false);
     setIsLoggingIn(true);
     setGoogleAuthError(null);
@@ -701,7 +718,7 @@ export const DedicatedOnboardingPage: React.FC<DedicatedOnboardingPageProps> = (
     const isFromActiveGuest = wasActiveGuestBeforeAuthRef.current;
 
     try {
-      await resolveAuthenticatedSession(session, prevSessionBeforeLogin, isFromActiveGuest);
+      await resolveAuthenticatedSession(session, prevSessionBeforeLogin, isFromActiveGuest, meta);
     } catch (err: any) {
       console.warn('Email post-auth error:', err);
       await rollbackFailedAuth(prevSessionBeforeLogin).catch(() => {});
@@ -764,10 +781,14 @@ export const DedicatedOnboardingPage: React.FC<DedicatedOnboardingPageProps> = (
         );
         const resolvedUsername = hasRealUsername ? guestUsername : '';
 
+        const rawGuestName = guestProfile.name && guestProfile.name !== 'Student' && guestProfile.name !== 'Davao Student' ? guestProfile.name : '';
+        const rawSessionName = pendingGoogleSession.name && pendingGoogleSession.name !== 'Student' && pendingGoogleSession.name !== 'Davao Student'
+          ? pendingGoogleSession.name
+          : '';
         const merged: StudentAuthSession = {
           isLoggedIn: true,
           uid: pendingGoogleSession.uid,
-          name: pendingGoogleSession.name || guestProfile.name || 'Student',
+          name: rawSessionName || rawGuestName || 'Student',
           username: resolvedUsername,
           email: pendingGoogleSession.email || '',
           avatar: pendingGoogleSession.avatar || guestProfile.avatar || '',
@@ -780,16 +801,41 @@ export const DedicatedOnboardingPage: React.FC<DedicatedOnboardingPageProps> = (
           gender: guestProfile.gender
         };
 
-        saveSession(merged);
-        setOnboardingCompleted(true);
         await restorePendingGuestDataToDexie({ markPendingForSync: true });
 
         const needsProfileCompletion = !resolvedUsername || !merged.gender || !merged.age || merged.age <= 0;
         if (needsProfileCompletion) {
+          saveSession(merged);
+          setOnboardingCompleted(false);
           sessionStorage.removeItem('skwela_session_checked');
-        } else {
-          sessionStorage.setItem('skwela_session_checked', 'true');
+          clearPendingGuestData();
+          setDeferredGuestChoicePending(false);
+
+          setIsLoggedInWithGoogle(true);
+          setAgreedToTerms(true);
+          setDisplayName(rawSessionName || rawGuestName);
+          setUserEmail(merged.email);
+          setUserAvatar(merged.avatar);
+          setUserUid(merged.uid || `user-${Date.now()}`);
+          setCampusId(merged.campusId || '');
+          setCourse(merged.course !== 'Enrolled Student' ? (merged.course || '') : '');
+          setYearLevel(merged.yearLevel || 'Freshman');
+          setRole((merged.role as 'student' | 'teacher') || 'student');
+          if (merged.age && merged.age >= 13) setAge(merged.age);
+          if (merged.gender) setGender(merged.gender);
+          setUsername(suggestUsernameFromGoogle(merged));
+
+          setIsAccountLinkSyncModalOpen(false);
+          setPendingCloudUser(null);
+          setPendingGoogleSession(null);
+          setPendingGuestSessionSnapshot(null);
+          goToStep(2);
+          return;
         }
+
+        saveSession(merged);
+        setOnboardingCompleted(true);
+        sessionStorage.setItem('skwela_session_checked', 'true');
 
         await runBoundedCloudSync(async () => {
           await saveUserProfile(merged);

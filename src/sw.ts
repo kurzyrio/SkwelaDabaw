@@ -16,6 +16,7 @@ const TRANSIT_CACHE = 'skweladabaw-transit-v1';
 const MAP_TILES_CACHE = 'skweladabaw-map-tiles-v1';
 const API_CACHE = 'skweladabaw-api-cache-v1';
 const MEDIA_CACHE = 'skweladabaw-media-v1';
+const ASSETS_CACHE = 'skweladabaw-assets-v1';
 
 // Claim active clients once a new service worker activates after SKIP_WAITING
 clientsClaim();
@@ -130,7 +131,10 @@ registerRoute(
     }
     if (
       url.origin === self.location.origin &&
-      (url.pathname.startsWith('/mascot/') || url.pathname.startsWith('/audio/'))
+      (url.pathname.startsWith('/mascot/') ||
+        url.pathname.startsWith('/audio/') ||
+        url.pathname.startsWith('/icons/') ||
+        url.pathname.startsWith('/splash/'))
     ) {
       return true;
     }
@@ -138,6 +142,26 @@ registerRoute(
   },
   new StaleWhileRevalidate({
     cacheName: MEDIA_CACHE,
+    plugins: [
+      new CacheableResponsePlugin({ statuses: [0, 200] }),
+      new ExpirationPlugin({
+        maxEntries: 80,
+        maxAgeSeconds: 30 * 24 * 60 * 60,
+        purgeOnQuotaError: true
+      })
+    ]
+  })
+);
+
+// 6. Split lazy-loaded JS/CSS chunks not in precache -> CacheFirst (hashed immutable filenames)
+registerRoute(
+  ({ url, request }) =>
+    request.method === 'GET' &&
+    url.origin === self.location.origin &&
+    url.pathname.startsWith('/assets/') &&
+    /\.(?:js|css)$/i.test(url.pathname),
+  new CacheFirst({
+    cacheName: ASSETS_CACHE,
     plugins: [
       new CacheableResponsePlugin({ statuses: [0, 200] }),
       new ExpirationPlugin({

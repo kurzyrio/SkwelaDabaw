@@ -1,7 +1,7 @@
 {
-  "version": "1.12.0.3",
-  "versionCode": 157,
-  "releaseDate": "2026-11-29",
+  "version": "1.13.0.2",
+  "versionCode": 160,
+  "releaseDate": "2026-11-30",
   "versionScheme": {
     "digit1": "App Version",
     "digit2": "Major Features added",
@@ -13,15 +13,14 @@
   "forceUpdate": false,
   "developer": "Kurzyrio",
   "supportEmail": "jerriviencenatad@gmail.com",
-  "title": "Davao-Only Student & Campus Emergency Directory",
+  "title": "Responsive Theme Wallpapers Across Mobile, Tablet & Web",
   "releaseNotes": [
-    "Streamlined the Emergency Directory strictly for Davao City students—removing non-ER outpatient clinics, rehab, pediatric-only facilities, and non-student military/port/airport entries.",
-    "Added Davao-only student safety hotlines including SPMC-IPBM Mental Health Crisis, SPMC WCPU/VAWC, PNP RACU 11 Cybercrime, BFP Davao Fire, PS18 Bajada, and PS9 Tugbok.",
-    "Added 17 verified Davao university and college clinic/security hotlines with clean category filter chips in the Hotlines tab."
+    "Custom theme wallpapers now automatically adapt across phones, tablets, and web widescreens without zoomed-in edge cuts.",
+    "Honors your aligned mobile focus point on phones while displaying the full fitted background on larger screens."
   ],
   "downloadUrl": "https://skweladabaw.kurzyrio.site/download",
-  "apkUrl": "https://skweladabaw.kurzyrio.site/downloads/SkwelaDabaw-v1.12.0.3.apk",
-  "sizeBytes": 27020107,
-  "sizeFormatted": "25.8 MB",
-  "sha256": "9887a5c8e9c58ea59740b6e1b257474f163b5f086b49bfc49c19c825808c0a0d"
+  "apkUrl": "https://skweladabaw.kurzyrio.site/downloads/SkwelaDabaw-v1.13.0.2.apk",
+  "sizeBytes": 28704336,
+  "sizeFormatted": "27.4 MB",
+  "sha256": "79b7bc03b69dc3842c791d752cca10cd9f112e72202c71b8a744c46c9528027b"
 }

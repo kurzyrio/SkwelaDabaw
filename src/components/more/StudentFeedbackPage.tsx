@@ -256,39 +256,105 @@ export const StudentFeedbackPage: React.FC<StudentFeedbackPageProps> = ({
     }
   };
 
+  const handleTopBarBack = () => {
+    setSubmitError(null);
+    if (isSubmitted) {
+      onBack();
+      return;
+    }
+    if (viewMode !== 'picker') {
+      setViewMode('picker');
+      return;
+    }
+    onBack();
+  };
+
+  const renderStickyTopBar = () => (
+    <header className="sticky top-0 z-40 bg-[var(--header-bg)] backdrop-blur-xl border-b border-[var(--card-border)] px-4 pt-[max(env(safe-area-inset-top),0.75rem)] pb-3 shadow-xs">
+      <div className="max-w-xl mx-auto flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 flex-1 min-w-0">
+          <button
+            type="button"
+            onClick={handleTopBarBack}
+            aria-label="Back"
+            title="Back"
+            className="min-w-[44px] min-h-[44px] p-2 rounded-2xl border border-[var(--card-border)] bg-[var(--card-bg)] hover:bg-[var(--nested-bg)] text-[var(--text-primary)] flex items-center justify-center transition-all pressable shrink-0 cursor-pointer"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+
+          {!isSubmitted && viewMode === 'survey' ? (
+            <div className="flex-1 space-y-1 min-w-0">
+              <div className="flex items-center justify-between text-[11px] font-semibold text-[var(--text-secondary)]">
+                <span>Question {surveyStep} of {totalSurveySteps}</span>
+                <span>{Math.round((surveyStep / totalSurveySteps) * 100)}%</span>
+              </div>
+              <div className="w-full bg-[var(--nested-bg)] h-2 rounded-full overflow-hidden border border-[var(--card-border)]">
+                <div 
+                  className="bg-sky-500 h-full rounded-full transition-all duration-300"
+                  style={{ width: `${(surveyStep / totalSurveySteps) * 100}%` }}
+                />
+              </div>
+            </div>
+          ) : (
+            <div className="min-w-0">
+              <h1 className="text-base font-bold text-[var(--text-primary)] truncate leading-tight">
+                {isSubmitted
+                  ? 'Thank You'
+                  : viewMode === 'feedback'
+                    ? 'Direct Feedback & Bug Report'
+                    : 'Feedback & Survey'}
+              </h1>
+              <p className="text-xs text-[var(--text-secondary)] truncate">
+                {isSubmitted
+                  ? (submittedType === 'survey' ? 'Survey Recorded' : 'Feedback Submitted')
+                  : viewMode === 'feedback'
+                    ? 'Send issues or ideas to the developers'
+                    : 'Choose how you would like to contribute'}
+              </p>
+            </div>
+          )}
+        </div>
+      </div>
+    </header>
+  );
+
   // SUCCESS SUBMISSION SCREEN
   if (isSubmitted) {
     return (
-      <div className="min-h-screen bg-[var(--canvas-bg)] text-[var(--text-primary)] pb-24 p-4 sm:p-6 space-y-6 max-w-xl mx-auto select-none animate-fade-in">
-        <div className="p-8 rounded-3xl bg-[var(--card-bg)] border border-[var(--card-border)] text-center space-y-5 shadow-xl">
-          <div className="w-16 h-16 mx-auto rounded-3xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-500 flex items-center justify-center">
-            <CheckCircle2 className="w-8 h-8" />
-          </div>
+      <div className="min-h-screen bg-[var(--canvas-bg)] text-[var(--text-primary)] flex flex-col select-none animate-fade-in">
+        {renderStickyTopBar()}
+        <main className="flex-1 max-w-xl w-full mx-auto p-4 sm:p-6 pb-24 space-y-6">
+          <div className="p-8 rounded-3xl bg-[var(--card-bg)] border border-[var(--card-border)] text-center space-y-5 shadow-xl">
+            <div className="w-16 h-16 mx-auto rounded-3xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-500 flex items-center justify-center">
+              <CheckCircle2 className="w-8 h-8" />
+            </div>
 
-          <div className="space-y-2">
-            <span className="px-3 py-1 rounded-full bg-[var(--nested-bg)] text-[var(--text-primary)] border border-[var(--card-border)] font-semibold text-xs">
-              {submittedType === 'survey' ? 'Survey Recorded' : 'Feedback Submitted'}
-            </span>
-            <h2 className="text-xl font-bold text-[var(--text-primary)]">
-              Daghang Salamat, {session?.name || 'Student'}!
-            </h2>
-            <p className="text-xs text-[var(--text-secondary)] max-w-md mx-auto leading-relaxed">
-              {submittedType === 'survey'
-                ? 'Your survey responses help shape upcoming transit and academic updates.'
-                : 'Your report has been saved locally and sent to the developer team.'}
-            </p>
-          </div>
+            <div className="space-y-2">
+              <span className="px-3 py-1 rounded-full bg-[var(--nested-bg)] text-[var(--text-primary)] border border-[var(--card-border)] font-semibold text-xs">
+                {submittedType === 'survey' ? 'Survey Recorded' : 'Feedback Submitted'}
+              </span>
+              <h2 className="text-xl font-bold text-[var(--text-primary)]">
+                Daghang Salamat, {session?.name || 'Student'}!
+              </h2>
+              <p className="text-xs text-[var(--text-secondary)] max-w-md mx-auto leading-relaxed">
+                {submittedType === 'survey'
+                  ? 'Your survey responses help shape upcoming transit and academic updates.'
+                  : 'Your report has been saved locally and sent to the developer team.'}
+              </p>
+            </div>
 
-          <div className="pt-2">
-            <button
-              type="button"
-              onClick={onBack}
-              className="w-full py-3 rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] font-bold text-xs shadow-sm pressable"
-            >
-              Return to App
-            </button>
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={onBack}
+                className="w-full py-3 rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] font-bold text-xs shadow-sm pressable"
+              >
+                Return to App
+              </button>
+            </div>
           </div>
-        </div>
+        </main>
       </div>
     );
   }
@@ -296,24 +362,11 @@ export const StudentFeedbackPage: React.FC<StudentFeedbackPageProps> = ({
   // 1. TOP LEVEL SELECTION SCREEN (Survey vs Feedback)
   if (viewMode === 'picker') {
     return (
-      <div className="min-h-screen bg-[var(--canvas-bg)] text-[var(--text-primary)] pb-24 p-4 sm:p-6 space-y-5 max-w-xl mx-auto select-none animate-fade-in">
-        {/* Header */}
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={onBack}
-            className="p-2.5 rounded-2xl bg-[var(--nested-bg)] border border-[var(--card-border)] text-[var(--text-primary)] hover:bg-[var(--card-bg)] pressable"
-          >
-            <ArrowLeft className="w-5 h-5" />
-          </button>
-          <div>
-            <h2 className="text-lg font-bold text-[var(--text-primary)]">Feedback &amp; Survey</h2>
-            <p className="text-xs text-[var(--text-secondary)]">Choose how you would like to contribute</p>
-          </div>
-        </div>
+      <div className="min-h-screen bg-[var(--canvas-bg)] text-[var(--text-primary)] flex flex-col select-none animate-fade-in">
+        {renderStickyTopBar()}
 
         {/* 2 Big Choice Cards */}
-        <div className="space-y-3 pt-2">
+        <main className="flex-1 max-w-xl w-full mx-auto p-4 sm:p-6 pb-24 space-y-3">
           {/* Choice 1: Survey */}
           <button
             type="button"
@@ -375,7 +428,7 @@ export const StudentFeedbackPage: React.FC<StudentFeedbackPageProps> = ({
               <ChevronRight className="w-4 h-4" />
             </div>
           </button>
-        </div>
+        </main>
       </div>
     );
   }
@@ -383,31 +436,10 @@ export const StudentFeedbackPage: React.FC<StudentFeedbackPageProps> = ({
   // 2. SURVEY MODE
   if (viewMode === 'survey') {
     return (
-      <div className="min-h-screen bg-[var(--canvas-bg)] text-[var(--text-primary)] pb-24 p-4 sm:p-6 space-y-5 max-w-xl mx-auto select-none animate-fade-in">
-        {/* Header & Mode Switcher */}
-        <div className="flex items-center justify-between gap-3">
-          <button
-            type="button"
-            onClick={() => setViewMode('picker')}
-            className="p-2.5 rounded-2xl bg-[var(--nested-bg)] border border-[var(--card-border)] text-[var(--text-primary)] hover:bg-[var(--card-bg)] pressable"
-          >
-            <ArrowLeft className="w-5 h-5" />
-          </button>
+      <div className="min-h-screen bg-[var(--canvas-bg)] text-[var(--text-primary)] flex flex-col select-none animate-fade-in">
+        {renderStickyTopBar()}
 
-          <div className="flex-1 space-y-1">
-            <div className="flex items-center justify-between text-[11px] font-semibold text-[var(--text-secondary)]">
-              <span>Question {surveyStep} of {totalSurveySteps}</span>
-              <span>{Math.round((surveyStep / totalSurveySteps) * 100)}%</span>
-            </div>
-            <div className="w-full bg-[var(--nested-bg)] h-2 rounded-full overflow-hidden border border-[var(--card-border)]">
-              <div 
-                className="bg-sky-500 h-full rounded-full transition-all duration-300"
-                style={{ width: `${(surveyStep / totalSurveySteps) * 100}%` }}
-              />
-            </div>
-          </div>
-        </div>
-
+        <main className="flex-1 max-w-xl w-full mx-auto p-4 sm:p-6 pb-24 space-y-5">
         {/* Survey Question Card */}
         <div className="p-6 rounded-3xl bg-[var(--card-bg)] border border-[var(--card-border)] space-y-5 shadow-xl">
           {/* STEP 1: COMMUTE MODE */}
@@ -610,28 +642,17 @@ export const StudentFeedbackPage: React.FC<StudentFeedbackPageProps> = ({
             </button>
           </div>
         </div>
+        </main>
       </div>
     );
   }
 
   // 3. FEEDBACK & BUG REPORT MODE
   return (
-    <div className="min-h-screen bg-[var(--canvas-bg)] text-[var(--text-primary)] pb-24 p-4 sm:p-6 space-y-5 max-w-xl mx-auto select-none animate-fade-in">
-      {/* Header */}
-      <div className="flex items-center justify-between gap-3">
-        <button
-          type="button"
-          onClick={() => setViewMode('picker')}
-          className="p-2.5 rounded-2xl bg-[var(--nested-bg)] border border-[var(--card-border)] text-[var(--text-primary)] hover:bg-[var(--card-bg)] pressable"
-        >
-          <ArrowLeft className="w-5 h-5" />
-        </button>
-        <div className="flex-1">
-          <h2 className="text-base font-bold text-[var(--text-primary)]">Direct Feedback &amp; Bug Report</h2>
-          <p className="text-xs text-[var(--text-secondary)]">Send issues or ideas to the developers</p>
-        </div>
-      </div>
+    <div className="min-h-screen bg-[var(--canvas-bg)] text-[var(--text-primary)] flex flex-col select-none animate-fade-in">
+      {renderStickyTopBar()}
 
+      <main className="flex-1 max-w-xl w-full mx-auto p-4 sm:p-6 pb-24 space-y-5">
       {/* Feedback Form Card */}
       <form onSubmit={(e) => { e.preventDefault(); handleSubmitFeedback(); }} className="p-6 rounded-3xl bg-[var(--card-bg)] border border-[var(--card-border)] space-y-4 shadow-xl">
         {/* Category Picker */}
@@ -727,6 +748,7 @@ export const StudentFeedbackPage: React.FC<StudentFeedbackPageProps> = ({
           </button>
         </div>
       </form>
+      </main>
     </div>
   );
 };

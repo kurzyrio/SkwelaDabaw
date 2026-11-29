@@ -76,6 +76,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onBack, onOpenChangelog })
         <div className="max-w-3xl mx-auto flex items-center justify-between">
           <div className="flex items-center gap-3">
             <button
+              type="button"
               onClick={() => {
                 if (currentView !== 'hub') {
                   setCurrentView('hub');
@@ -83,7 +84,8 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onBack, onOpenChangelog })
                   onBack();
                 }
               }}
-              className="p-2 rounded-2xl border border-[var(--card-border)] bg-[var(--card-bg)] hover:bg-[var(--nested-bg)] transition-all pressable cursor-pointer"
+              aria-label="Back"
+              className="min-w-[44px] min-h-[44px] p-2 rounded-2xl border border-[var(--card-border)] bg-[var(--card-bg)] hover:bg-[var(--nested-bg)] flex items-center justify-center transition-all pressable cursor-pointer shrink-0"
               title="Back"
             >
               <ArrowLeft className="w-5 h-5 text-[var(--text-primary)]" />

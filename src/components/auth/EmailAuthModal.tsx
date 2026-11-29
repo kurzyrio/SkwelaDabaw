@@ -27,7 +27,7 @@ export interface EmailAuthModalProps {
   campusId?: string;
   deferGuestMigration?: boolean;
   initialMode?: 'signin' | 'signup';
-  onAuthenticated: (session: StudentAuthSession) => void | Promise<void>;
+  onAuthenticated: (session: StudentAuthSession, meta?: { authMode: 'signin' | 'signup' }) => void | Promise<void>;
 }
 
 type AuthMode = 'signin' | 'signup' | 'forgot';
@@ -122,7 +122,7 @@ export const EmailAuthModal: React.FC<EmailAuthModalProps> = ({
         campusId || '',
         { deferGuestMigration }
       );
-      await onAuthenticated(session);
+      await onAuthenticated(session, { authMode: 'signin' });
     } catch (err: unknown) {
       setErrorMsg((err as { message?: string })?.message || 'Unable to sign in. Please check your email and password.');
     } finally {
@@ -188,7 +188,7 @@ export const EmailAuthModal: React.FC<EmailAuthModalProps> = ({
         campusId || '',
         { deferGuestMigration }
       );
-      await onAuthenticated(session);
+      await onAuthenticated(session, { authMode: 'signup' });
     } catch (err: unknown) {
       setErrorMsg((err as { message?: string })?.message || 'Verification failed. Please check the 6-digit code.');
     } finally {
@@ -285,7 +285,7 @@ export const EmailAuthModal: React.FC<EmailAuthModalProps> = ({
         const session = await signInWithEmailPassword(cleanEmail, password, campusId || '', {
           deferGuestMigration
         });
-        await onAuthenticated(session);
+        await onAuthenticated(session, { authMode: 'signin' });
       } catch {
         setMode('signin');
         setForgotStep('email');

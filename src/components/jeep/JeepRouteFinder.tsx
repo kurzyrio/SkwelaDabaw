@@ -1,7 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense } from 'react';
 import { Bus } from 'lucide-react';
 import { JeepHubPage } from './JeepHubPage';
-import { JeepTransitMap } from './JeepTransitMap';
 import { JeepSavedPage } from './JeepSavedPage';
 import { JeepRoutesDirectory } from './JeepRoutesDirectory';
 import { JeepCampusesPage } from './JeepCampusesPage';
@@ -17,6 +16,10 @@ import {
   LatLng
 } from '../../utils/davaoTransitRouter';
 import { DavaoCampus } from '../../types';
+
+const JeepTransitMap = React.lazy(() =>
+  import('./JeepTransitMap').then((m) => ({ default: m.JeepTransitMap }))
+);
 
 export interface JeepRouteFinderProps {
   onFullScreenChange?: (fullScreen: boolean) => void;
@@ -202,20 +205,28 @@ export const JeepRouteFinder: React.FC<JeepRouteFinderProps> = ({
       {activeSubTab === 'map' && (
         <div className="w-full h-full absolute inset-0">
           <ErrorBoundary fallbackTitle="Unable to load transit map" onReset={() => setActiveSubTab('hub')}>
-            <JeepTransitMap
-              initialOrigin={mapOrigin}
-              initialDestination={mapDestination}
-              singleRouteFeature={singleRouteFeature}
-              initialSavePlaceType={savePlaceType}
-              initialSavePlaceName={savePlaceName}
-              onClearSingleRoute={() => setSingleRouteFeature(null)}
-              onNavigateToCatalog={() => setActiveSubTab('routes')}
-              onNavigateToFare={() => setActiveSubTab('fare')}
-              onBack={() => {
-                setSavePlaceType(null);
-                setActiveSubTab('hub');
-              }}
-            />
+            <Suspense
+              fallback={
+                <div className="w-full h-full flex items-center justify-center bg-[var(--canvas-bg)]">
+                  <div className="w-6 h-6 rounded-full border-2 border-[var(--card-border)] border-t-sky-500 animate-spin" />
+                </div>
+              }
+            >
+              <JeepTransitMap
+                initialOrigin={mapOrigin}
+                initialDestination={mapDestination}
+                singleRouteFeature={singleRouteFeature}
+                initialSavePlaceType={savePlaceType}
+                initialSavePlaceName={savePlaceName}
+                onClearSingleRoute={() => setSingleRouteFeature(null)}
+                onNavigateToCatalog={() => setActiveSubTab('routes')}
+                onNavigateToFare={() => setActiveSubTab('fare')}
+                onBack={() => {
+                  setSavePlaceType(null);
+                  setActiveSubTab('hub');
+                }}
+              />
+            </Suspense>
           </ErrorBoundary>
         </div>
       )}

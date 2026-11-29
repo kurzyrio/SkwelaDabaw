@@ -50,6 +50,8 @@ export interface ActiveWallpaperState {
   wallpaperUrl: string | null;
   wallpaperFit: 'cover' | 'contain';
   wallpaperOpacity: number;
+  wallpaperPosition: string;
+  wallpaperZoom: number;
   canvasGradient: string | null;
   canvasOverlay: string | null;
 }
@@ -64,6 +66,8 @@ let currentWallpaperState: ActiveWallpaperState = {
   wallpaperUrl: null,
   wallpaperFit: 'cover',
   wallpaperOpacity: 1,
+  wallpaperPosition: '50% 50%',
+  wallpaperZoom: 1,
   canvasGradient: null,
   canvasOverlay: null
 };
@@ -209,6 +213,8 @@ export function applyTheme(id?: string | null): ThemeConfig {
       wallpaperUrl: resolvedWallpaperUrl,
       wallpaperFit: theme.wallpaperFit === 'contain' ? 'contain' : 'cover',
       wallpaperOpacity: typeof theme.wallpaperOpacity === 'number' ? theme.wallpaperOpacity : 1,
+      wallpaperPosition: theme.wallpaperPosition || '50% 50%',
+      wallpaperZoom: typeof theme.wallpaperZoom === 'number' ? theme.wallpaperZoom : 1,
       canvasGradient,
       canvasOverlay
     };
@@ -255,6 +261,10 @@ export function applyTheme(id?: string | null): ThemeConfig {
           isCustom: true,
           accentColor: theme.accentColor,
           cardPreviewBg: theme.cardPreviewBg,
+          wallpaperFit: theme.wallpaperFit,
+          wallpaperOpacity: theme.wallpaperOpacity,
+          wallpaperPosition: theme.wallpaperPosition,
+          wallpaperZoom: theme.wallpaperZoom,
           variables: theme.variables,
           nativeSurfaces: theme.nativeSurfaces
         };

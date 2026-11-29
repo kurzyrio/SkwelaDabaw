@@ -20,7 +20,17 @@ export default defineConfig({
           'data/**',
           'audio/**',
           'splash/**',
-          'mascot/*@2x.png',
+          'mascot/**',
+          'icons/apple-touch-icon-*.png',
+          'icons/maskable-512.png',
+          'assets/*maplibre*',
+          'assets/JeepTransitMap-*',
+          'assets/ChangelogPage-*',
+          'assets/StudentCommunityChat-*',
+          'assets/CommunityPostsPage-*',
+          'assets/AnnouncementBoard-*',
+          'assets/StudentFeedbackPage-*',
+          'assets/ScheduleImportPage-*',
           '**/*.apk',
           '**/*.aab'
         ],
@@ -28,6 +38,17 @@ export default defineConfig({
       }
     })
   ],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules/maplibre-gl')) {
+            return 'vendor-maplibre';
+          }
+        }
+      }
+    }
+  },
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),

@@ -60,6 +60,8 @@ export interface ThemeConfig {
   wallpaperUrl?: string;
   wallpaperFit?: 'cover' | 'contain';
   wallpaperOpacity?: number;
+  wallpaperPosition?: string;
+  wallpaperZoom?: number;
   previewImages?: string[];
   nativeSurfaces?: Partial<NativeSurfaceColors>;
   isCustom?: boolean;
