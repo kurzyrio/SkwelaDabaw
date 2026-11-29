@@ -1103,14 +1103,26 @@ export const ScheduleImportModal: React.FC<ScheduleImportModalProps> = ({
                     </div>
                   )}
                   {qrCameraError && (
-                    <div className="absolute inset-0 p-4 bg-black/95 flex flex-col items-center justify-center text-center space-y-3">
-                      <AlertCircle className="w-8 h-8 text-amber-400 shrink-0" />
-                      <p className="text-xs text-zinc-200 font-medium px-2 leading-relaxed">{qrCameraError}</p>
-                      <div className="flex flex-col sm:flex-row items-center gap-2 pt-1">
+                    <div className="absolute inset-0 p-4 bg-black/95 flex flex-col items-center justify-center text-center space-y-2.5 overflow-y-auto">
+                      <AlertCircle className="w-7 h-7 text-amber-400 shrink-0" />
+                      <p className="text-xs text-zinc-100 font-semibold px-2 leading-relaxed">{qrCameraError}</p>
+                      <p className="text-[11px] text-zinc-400 px-2 leading-snug">
+                        On iPhone/iPad: Settings &gt; Safari &gt; Camera (or address bar &gt; Website Settings), or upload a QR screenshot instead.
+                      </p>
+                      <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                        <label className="cursor-pointer py-1.5 px-3.5 rounded-xl bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-xs font-bold transition-all active:scale-95 shadow-xs">
+                          Upload QR Screenshot
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={handleScanQrFile}
+                            className="hidden"
+                          />
+                        </label>
                         <button
                           type="button"
                           onClick={() => startQrCamera()}
-                          className="py-1.5 px-3.5 rounded-xl bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-xs font-bold transition-all active:scale-95 shadow-xs"
+                          className="py-1.5 px-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold transition-all"
                         >
                           Retry Camera
                         </button>
@@ -1121,15 +1133,6 @@ export const ScheduleImportModal: React.FC<ScheduleImportModalProps> = ({
                         >
                           Snap Photo
                         </button>
-                        <label className="cursor-pointer py-1.5 px-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold transition-all">
-                          Upload Image
-                          <input
-                            type="file"
-                            accept="image/*"
-                            onChange={handleScanQrFile}
-                            className="hidden"
-                          />
-                        </label>
                       </div>
                     </div>
                   )}
@@ -1579,7 +1582,7 @@ export const ScheduleImportModal: React.FC<ScheduleImportModalProps> = ({
               <input
                 type="file"
                 ref={jsonFileInputRef}
-                accept=".json,.csv,text/csv,application/json"
+                accept=".json,.csv,.txt,application/json,text/plain,text/csv,*/*"
                 onChange={handleJsonFileUpload}
                 className="hidden"
               />

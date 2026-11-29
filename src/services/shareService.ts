@@ -20,23 +20,79 @@ export interface DecodedScheduleResult {
 }
 
 /**
- * Native System Share with image file support and clipboard fallback
+ * Convert a canvas synchronously to a PNG File via dataURL so iOS Safari
+ * keeps transient user activation intact when no pre-generated File is supplied.
+ */
+function canvasToPngFileSync(canvas: HTMLCanvasElement, fileName: string): File | null {
+  try {
+    const dataUrl = canvas.toDataURL('image/png');
+    const commaIdx = dataUrl.indexOf(',');
+    if (commaIdx === -1) return null;
+    const binary = atob(dataUrl.slice(commaIdx + 1));
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return new File([bytes], fileName, { type: 'image/png' });
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Trigger a reliable browser download fallback (delayed revoke for iOS WebKit).
+ */
+function triggerBlobDownload(blob: Blob, fileName: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => {
+    try {
+      URL.revokeObjectURL(url);
+    } catch {}
+  }, 10000);
+}
+
+/**
+ * Pre-render canvas into a PNG File asynchronously during render/effect so tap handlers
+ * can call `navigator.share({ files: [file] })` synchronously inside user activation.
+ */
+export async function canvasToPngFile(
+  canvas: HTMLCanvasElement,
+  fileName: string
+): Promise<File | null> {
+  try {
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob((b) => resolve(b), 'image/png')
+    );
+    if (!blob) return null;
+    return new File([blob], fileName, { type: 'image/png' });
+  } catch {
+    return canvasToPngFileSync(canvas, fileName);
+  }
+}
+
+/**
+ * Native System Share with pre-generated image file support and download fallback.
+ * Avoids async canvas.toBlob() before navigator.share() so iOS Safari keeps user activation.
  */
 export async function shareCanvasImage(
   canvas: HTMLCanvasElement,
   fileName: string,
   title: string,
-  text: string
+  text: string,
+  preparedFile?: File | null
 ): Promise<ShareResult> {
+  const file = preparedFile || canvasToPngFileSync(canvas, fileName);
+
   try {
-    const blob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob((b) => resolve(b), 'image/png')
-    );
-
-    if (blob && typeof navigator !== 'undefined' && navigator.share) {
-      const file = new File([blob], fileName, { type: 'image/png' });
-
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    if (file && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      if (typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
         await navigator.share({
           title,
           text,
@@ -56,19 +112,66 @@ export async function shareCanvasImage(
     console.warn('Native share failed, falling back:', err);
   }
 
-  // Fallback: Copy summary to clipboard & trigger download
+  // Fallback: Trigger image download (avoid blocking navigator.share with clipboard first)
   try {
-    if (navigator.clipboard) {
-      await navigator.clipboard.writeText(text);
+    if (file) {
+      triggerBlobDownload(file, fileName);
+    } else {
+      const dataUrl = canvas.toDataURL('image/png');
+      const a = document.createElement('a');
+      a.href = dataUrl;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
     }
-    const dataUrl = canvas.toDataURL('image/png');
-    const a = document.createElement('a');
-    a.href = dataUrl;
-    a.download = fileName;
-    a.click();
-    return { success: true, action: 'downloaded', message: 'Image downloaded and text copied to clipboard' };
-  } catch (fallbackErr) {
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      navigator.clipboard.writeText(text).catch(() => {});
+    }
+    return { success: true, action: 'downloaded', message: 'Image downloaded to device' };
+  } catch {
     return { success: false, action: 'error', message: 'Unable to share or save image' };
+  }
+}
+
+/**
+ * Direct JSON file share (`navigator.share({ files: [jsonFile] })`) with reliable download fallback.
+ */
+export async function shareJsonFile(
+  data: unknown,
+  fileName: string,
+  title: string,
+  text: string
+): Promise<ShareResult> {
+  const jsonString = typeof data === 'string' ? data : JSON.stringify(data, null, 2);
+  const jsonFile = new File([jsonString], fileName, { type: 'application/json' });
+
+  try {
+    if (
+      typeof navigator !== 'undefined' &&
+      typeof navigator.share === 'function' &&
+      typeof navigator.canShare === 'function' &&
+      navigator.canShare({ files: [jsonFile] })
+    ) {
+      await navigator.share({
+        title,
+        text,
+        files: [jsonFile]
+      });
+      return { success: true, action: 'shared', message: 'Exported JSON file via Share Sheet' };
+    }
+  } catch (err: any) {
+    if (err?.name === 'AbortError') {
+      return { success: false, action: 'cancelled', message: 'Export cancelled' };
+    }
+    console.warn('JSON file share failed, falling back to download:', err);
+  }
+
+  try {
+    triggerBlobDownload(jsonFile, fileName);
+    return { success: true, action: 'downloaded', message: `Downloaded ${fileName}` };
+  } catch {
+    return { success: false, action: 'error', message: 'Unable to export JSON file' };
   }
 }
 

@@ -27,7 +27,8 @@ import {
   MessageSquare,
   Share2,
   Compass,
-  Navigation
+  Navigation,
+  Sun
 } from 'lucide-react';
 import { 
   subscribeToDeviceHeading, 
@@ -35,6 +36,13 @@ import {
   requestDeviceLocationOn, 
   requestAppLocationPermissions 
 } from '../../services/locationService';
+import {
+  acquireScreenWakeLock,
+  releaseScreenWakeLock,
+  subscribeWakeLockStatus,
+  getKeepScreenAwakePreference,
+  setKeepScreenAwakePreference
+} from '../../services/wakeLockService';
 import { Capacitor } from '@capacitor/core';
 import { WidgetBridge } from '../../services/widgetService';
 import { 
@@ -305,6 +313,9 @@ export const JeepTransitMap: React.FC<JeepTransitMapProps> = ({
   isNavigatingRef.current = isNavigating;
   const isWatchActiveRef = useRef<boolean>(false);
   const hasRequestedInitialFixRef = useRef<boolean>(false);
+  const [keepScreenAwake, setKeepScreenAwake] = useState<boolean>(() => getKeepScreenAwakePreference());
+  const [isWakeLockActive, setIsWakeLockActive] = useState<boolean>(false);
+  const [wakeLockNotice, setWakeLockNotice] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [isLocating, setIsLocating] = useState<boolean>(false);
   const [gpsModalState, setGpsModalState] = useState<{
@@ -336,14 +347,49 @@ export const JeepTransitMap: React.FC<JeepTransitMapProps> = ({
     'jeep_pin_placement_mode'
   );
 
-  // Track page visibility to suspend active compass & GPS hardware when backgrounded
+  // Track page visibility & pagehide/pageshow to suspend active compass & GPS watchPosition when backgrounded
   useEffect(() => {
-    if (typeof document === 'undefined') return;
+    if (typeof document === 'undefined' || typeof window === 'undefined') return;
     const handleVisibility = () => {
       setIsPageVisible(!document.hidden);
     };
+    const handlePageHide = () => {
+      setIsPageVisible(false);
+    };
+    const handlePageShow = () => {
+      setIsPageVisible(!document.hidden);
+    };
     document.addEventListener('visibilitychange', handleVisibility);
-    return () => document.removeEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('pagehide', handlePageHide);
+    window.addEventListener('pageshow', handlePageShow);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('pagehide', handlePageHide);
+      window.removeEventListener('pageshow', handlePageShow);
+    };
+  }, []);
+
+  // Subscribe to Screen Wake Lock status & release cleanly on unmount
+  useEffect(() => {
+    const unsubscribe = subscribeWakeLockStatus((active, result) => {
+      setIsWakeLockActive(active);
+      if (!active && result?.reason === 'not_allowed') {
+        setWakeLockNotice('Low Power Mode prevented keeping the screen awake.');
+      } else if (!active && result?.reason === 'unsupported') {
+        setWakeLockNotice('Screen Wake Lock is not supported on this browser.');
+      } else if (active) {
+        setWakeLockNotice(null);
+      }
+    });
+
+    if (keepScreenAwake && !document.hidden) {
+      acquireScreenWakeLock().catch(() => {});
+    }
+
+    return () => {
+      unsubscribe();
+      releaseScreenWakeLock().catch(() => {});
+    };
   }, []);
 
   // Subscribe to device orientation compass heading only while map page is visible
@@ -1131,9 +1177,36 @@ export const JeepTransitMap: React.FC<JeepTransitMapProps> = ({
     } catch (_) {}
   };
 
+  const handleToggleKeepScreenAwake = async () => {
+    const next = !keepScreenAwake;
+    setKeepScreenAwake(next);
+    setKeepScreenAwakePreference(next);
+
+    if (next) {
+      const res = await acquireScreenWakeLock();
+      if (res.acquired) {
+        setWakeLockNotice(null);
+        showToast('Screen will stay awake while riding');
+      } else if (res.reason === 'not_allowed') {
+        setWakeLockNotice('Paused by Low Power Mode or device policy.');
+        showToast('Low Power Mode prevented keeping the screen awake');
+      } else if (res.reason === 'unsupported') {
+        setWakeLockNotice('Wake Lock is unavailable on this browser.');
+        showToast('Keep Screen Awake is unsupported on this browser');
+      }
+    } else {
+      setWakeLockNotice(null);
+      await releaseScreenWakeLock();
+      showToast('Screen sleep restored');
+    }
+  };
+
   const handleToggleNavigating = () => {
     if (!isNavigating) {
       setIsNavigating(true);
+      if (keepScreenAwake) {
+        acquireScreenWakeLock().catch(() => {});
+      }
       showToast('Live navigation active');
       if (userLocation && mapRef.current) {
         mapRef.current.easeTo({
@@ -1800,6 +1873,20 @@ export const JeepTransitMap: React.FC<JeepTransitMapProps> = ({
             </button>
             <button
               type="button"
+              onClick={handleToggleKeepScreenAwake}
+              aria-pressed={keepScreenAwake}
+              title="Keep Screen Awake While Riding"
+              className={`flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full border pressable shrink-0 ${
+                keepScreenAwake
+                  ? 'bg-amber-500/15 border-amber-500/40 text-amber-500'
+                  : 'bg-[var(--nested-bg)] border-[var(--card-border)] text-[var(--text-secondary)]'
+              }`}
+            >
+              <Sun className="w-3 h-3" />
+              <span>Keep Awake</span>
+            </button>
+            <button
+              type="button"
               onClick={() => {
                 setActiveSingleRoute(null);
                 onClearSingleRoute?.();
@@ -2030,6 +2117,44 @@ export const JeepTransitMap: React.FC<JeepTransitMapProps> = ({
                   <Share2 className="w-3.5 h-3.5 text-sky-500" />
                   <span className="hidden sm:inline">Share</span>
                 </button>
+              </div>
+
+              {/* Opt-in Keep Screen Awake While Riding Toggle */}
+              <div className="pt-1 flex items-center justify-between gap-2 text-xs">
+                <button
+                  type="button"
+                  onClick={handleToggleKeepScreenAwake}
+                  aria-pressed={keepScreenAwake}
+                  className="flex items-center gap-2 text-left py-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer pressable min-w-0"
+                >
+                  <Sun className={`w-3.5 h-3.5 shrink-0 ${isWakeLockActive ? 'text-amber-500' : 'text-[var(--text-secondary)]'}`} />
+                  <span className="font-semibold text-[11px] text-[var(--text-primary)] truncate">
+                    Keep Screen Awake While Riding
+                  </span>
+                </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  {wakeLockNotice && (
+                    <span className="text-[10px] text-amber-500 font-medium truncate max-w-[140px]">
+                      {wakeLockNotice}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={keepScreenAwake}
+                    aria-label="Keep Screen Awake While Riding"
+                    onClick={handleToggleKeepScreenAwake}
+                    className={`relative w-9 h-5 rounded-full transition-colors cursor-pointer ${
+                      keepScreenAwake ? 'bg-emerald-500' : 'bg-[var(--nested-border)]'
+                    }`}
+                  >
+                    <span
+                      className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white transition-transform ${
+                        keepScreenAwake ? 'translate-x-4' : 'translate-x-0'
+                      }`}
+                    />
+                  </button>
+                </div>
               </div>
 
               {/* EXPANDABLE FULL JOURNEY LEGS & COMMUTER ADVICE */}

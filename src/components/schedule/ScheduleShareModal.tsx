@@ -10,13 +10,16 @@ import {
   Image as ImageIcon,
   Cloud,
   Zap,
-  Loader2
+  Loader2,
+  FileJson
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import confetti from 'canvas-confetti';
 import { ClassSchedule } from '../../types';
 import { 
   shareCanvasImage, 
+  canvasToPngFile,
+  shareJsonFile,
   encodeScheduleToQrPayload, 
   createCloudScheduleCode,
   getScheduleShareUrl,
@@ -45,6 +48,7 @@ export const ScheduleShareModal: React.FC<ScheduleShareModalProps> = ({
   useBackHandler(isOpen, onClose, BackPriority.MODAL, 'schedule_share_modal');
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const qrCanvasRef = useRef<HTMLCanvasElement>(null);
+  const preparedGraphicFileRef = useRef<File | null>(null);
   const [activeTab, setActiveTab] = useState<'graphic' | 'qr'>('graphic');
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
   const [shareFeedback, setShareFeedback] = useState<string | null>(null);
@@ -153,6 +157,22 @@ export const ScheduleShareModal: React.FC<ScheduleShareModalProps> = ({
     ctx.fillStyle = '#636366';
     ctx.font = '13px sans-serif';
     ctx.fillText('Generated via SkwelaDabaw • Davao Student Hub', 60, h - 55);
+
+    // Pre-generate PNG File immediately after render so Share tap stays synchronous for iOS Safari
+    let cancelled = false;
+    preparedGraphicFileRef.current = null;
+    const pregenName = `SkwelaDabaw_Timetable_${studentName.replace(/\s+/g, '_')}.png`;
+    canvasToPngFile(canvas, pregenName)
+      .then((file) => {
+        if (!cancelled) {
+          preparedGraphicFileRef.current = file;
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
   }, [isOpen, activeTab, schedules, studentName, campusName]);
 
   // Generate QR code when QR tab is selected
@@ -187,12 +207,35 @@ export const ScheduleShareModal: React.FC<ScheduleShareModalProps> = ({
       canvasRef.current,
       fileName,
       'SkwelaDabaw Student Timetable',
-      `${studentName} timetable for ${campusName} • ${schedules.length} enrolled subjects.`
+      `${studentName} timetable for ${campusName} • ${schedules.length} enrolled subjects.`,
+      preparedGraphicFileRef.current
     );
 
     if (res.success) {
       confetti({ particleCount: 40, spread: 50 });
       setShareFeedback(res.message || 'Shared successfully');
+      setTimeout(() => setShareFeedback(null), 3000);
+    } else if (res.action === 'error' && res.message) {
+      setShareFeedback(res.message);
+      setTimeout(() => setShareFeedback(null), 3000);
+    }
+  };
+
+  const handleExportJsonFile = async () => {
+    const cleanName = studentName.replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'Student';
+    const fileName = `SkwelaDabaw_Schedule_${cleanName}.json`;
+    const res = await shareJsonFile(
+      schedules,
+      fileName,
+      `${studentName}'s Class Timetable`,
+      `SkwelaDabaw timetable JSON (${schedules.length} subjects)`
+    );
+    if (res.success) {
+      confetti({ particleCount: 35, spread: 45 });
+      setShareFeedback(res.message || 'JSON exported');
+      setTimeout(() => setShareFeedback(null), 3000);
+    } else if (res.action === 'error' && res.message) {
+      setShareFeedback(res.message);
       setTimeout(() => setShareFeedback(null), 3000);
     }
   };
@@ -253,37 +296,14 @@ export const ScheduleShareModal: React.FC<ScheduleShareModalProps> = ({
     }
   };
 
+  // Synchronous Share Link invocation (never await network code generation before navigator.share on iOS Safari)
   const handleShareAppLink = async () => {
-    let targetCode = cloudCode;
-    if (!targetCode) {
-      setIsGeneratingCloudCode(true);
-      try {
-        const res = await withProcessing({
-          message: 'Generating Cloud Code • Please wait',
-          submessage: 'Creating your 6-digit timetable share code'
-        }, async () => {
-          return await createCloudScheduleCode(schedules, studentName, campusName);
-        });
-
-        if (res.success && res.shortCode) {
-          targetCode = res.shortCode;
-          setCloudCode(targetCode);
-          setShareMode('cloud');
-        } else {
-          setShareFeedback(res.error || 'Could not generate share link');
-          setTimeout(() => setShareFeedback(null), 3000);
-          return;
-        }
-      } catch (err: any) {
-        setShareFeedback(err?.message || 'Cloud service unreachable');
-        setTimeout(() => setShareFeedback(null), 3000);
-        return;
-      } finally {
-        setIsGeneratingCloudCode(false);
-      }
+    if (!cloudCode) {
+      await handleGenerateCloudCode();
+      return;
     }
 
-    const shareUrl = getScheduleShareUrl(targetCode);
+    const shareUrl = getScheduleShareUrl(cloudCode);
     const title = `${studentName}'s Class Timetable`;
     const text = `Open or import my class timetable for ${campusName} (${schedules.length} enrolled classes) on SkwelaDabaw!`;
     const res = await shareContent(title, text, shareUrl);
@@ -393,7 +413,7 @@ export const ScheduleShareModal: React.FC<ScheduleShareModalProps> = ({
               </div>
 
               {/* Action Buttons */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={handleShareSystem}
@@ -410,6 +430,15 @@ export const ScheduleShareModal: React.FC<ScheduleShareModalProps> = ({
                 >
                   <Download className="w-4 h-4" />
                   <span>Download Image</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleExportJsonFile}
+                  className="py-2.5 px-3 rounded-xl bg-[var(--nested-bg)] border border-[var(--card-border)] text-[var(--text-primary)] font-semibold text-xs flex items-center justify-center gap-1.5 pressable"
+                >
+                  <FileJson className="w-4 h-4" />
+                  <span>Export JSON File</span>
                 </button>
 
                 <button
@@ -495,15 +524,26 @@ export const ScheduleShareModal: React.FC<ScheduleShareModalProps> = ({
               </div>
 
               <div className="flex flex-wrap items-center justify-center gap-2 w-full pt-1">
-                <button
-                  type="button"
-                  onClick={handleShareAppLink}
-                  disabled={isGeneratingCloudCode}
-                  className="py-2 px-3.5 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-bold flex items-center justify-center gap-1.5 pressable shadow-xs cursor-pointer disabled:opacity-50"
-                >
-                  <Share2 className="w-4 h-4" />
-                  <span>{isGeneratingCloudCode ? 'Generating...' : 'Share Web Link'}</span>
-                </button>
+                {!cloudCode ? (
+                  <button
+                    type="button"
+                    onClick={handleGenerateCloudCode}
+                    disabled={isGeneratingCloudCode}
+                    className="py-2 px-3.5 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-bold flex items-center justify-center gap-1.5 pressable shadow-xs cursor-pointer disabled:opacity-50"
+                  >
+                    {isGeneratingCloudCode ? <Loader2 className="w-4 h-4 animate-spin" /> : <Cloud className="w-4 h-4" />}
+                    <span>{isGeneratingCloudCode ? 'Generating...' : 'Generate Share Link'}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleShareAppLink}
+                    className="py-2 px-3.5 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-bold flex items-center justify-center gap-1.5 pressable shadow-xs cursor-pointer"
+                  >
+                    <Share2 className="w-4 h-4" />
+                    <span>Share Web Link</span>
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -521,6 +561,15 @@ export const ScheduleShareModal: React.FC<ScheduleShareModalProps> = ({
                 >
                   {copiedLink ? <Check className="w-4 h-4 text-[#30D158]" /> : <Copy className="w-4 h-4" />}
                   <span>{copiedLink ? 'Code Copied!' : 'Copy Code'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleExportJsonFile}
+                  className="py-2 px-3.5 rounded-xl bg-[var(--nested-bg)] border border-[var(--card-border)] text-[var(--text-primary)] text-xs font-bold flex items-center justify-center gap-1.5 pressable"
+                >
+                  <FileJson className="w-4 h-4" />
+                  <span>Export JSON File</span>
                 </button>
               </div>
             </div>

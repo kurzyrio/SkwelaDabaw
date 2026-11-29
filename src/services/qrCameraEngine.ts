@@ -14,6 +14,7 @@ import jsQR from 'jsqr';
 import { Capacitor } from '@capacitor/core';
 import { Camera as CapacitorCamera } from '@capacitor/camera';
 import { App as CapacitorApp } from '@capacitor/app';
+import { isIosDevice } from '../utils/platform';
 
 export type QrFacingMode = 'environment' | 'user';
 
@@ -211,7 +212,12 @@ async function acquireCameraStream(facingMode: QrFacingMode): Promise<MediaStrea
       lastErr = err;
       // Do not retry if user explicitly denied permission
       if (err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError') {
-        throw new Error('Camera permission was denied. Please enable Camera permission for SkwelaDabaw in Settings.');
+        if (isIosDevice() && !Capacitor.isNativePlatform()) {
+          throw new Error(
+            'Camera permission was denied. On iPhone/iPad, open Settings > Safari > Camera (or tap aA in the address bar > Website Settings) and set Camera to Allow — or upload a QR screenshot below.'
+          );
+        }
+        throw new Error('Camera permission was denied. Please enable Camera permission for SkwelaDabaw in Settings, or upload a QR screenshot.');
       }
     }
   }
@@ -326,6 +332,10 @@ export async function startQrCameraSession(options: StartQrCameraOptions): Promi
     }
 
     videoEl.setAttribute('data-qr-video', 'true');
+    videoEl.setAttribute('playsinline', 'true');
+    videoEl.setAttribute('webkit-playsinline', 'true');
+    videoEl.setAttribute('muted', '');
+    videoEl.setAttribute('autoplay', '');
     videoEl.playsInline = true;
     videoEl.muted = true;
     videoEl.autoplay = true;
