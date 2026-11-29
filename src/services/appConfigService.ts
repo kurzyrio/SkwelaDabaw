@@ -48,10 +48,10 @@ export const DEFAULT_APP_CONFIG: RemoteAppConfig = {
     aiOcr: true,
     qrSharing: true,
     pujDirectory: true,
-    dcbusTracking: true
+    dcbusTracking: false
   },
   advisories: {
-    dcbus: 'DavaoBus official tracking service is currently protected by Cloudflare Turnstile security. Please visit the official https://davaobus.davaocity.gov.ph/dibs/ portal directly.',
+    dcbus: null,
     aiScanner: null
   },
   minSupportedVersion: '1.5.0.1'

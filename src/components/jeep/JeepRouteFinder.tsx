@@ -19,14 +19,12 @@ import {
 import { DavaoCampus } from '../../types';
 
 export interface JeepRouteFinderProps {
-  onNavigateToBus?: () => void;
   onFullScreenChange?: (fullScreen: boolean) => void;
 }
 
 export type JeepSubTab = 'hub' | 'map' | 'saved' | 'routes' | 'campuses' | 'fare' | 'safety';
 
 export const JeepRouteFinder: React.FC<JeepRouteFinderProps> = ({ 
-  onNavigateToBus,
   onFullScreenChange 
 }) => {
   // Active sub-page tab (defaults to the clean modular Hub)
@@ -197,7 +195,6 @@ export const JeepRouteFinder: React.FC<JeepRouteFinderProps> = ({
           onOpenFare={() => setActiveSubTab('fare')}
           onOpenSafety={() => setActiveSubTab('safety')}
           onOpenGuide={() => setIsGuideOpen(true)}
-          onNavigateToBus={onNavigateToBus}
         />
       )}
 

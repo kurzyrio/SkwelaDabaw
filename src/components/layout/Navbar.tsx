@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { 
   Calendar, 
-  Map, 
   Coffee, 
   LayoutGrid, 
   Settings, 
@@ -27,7 +26,6 @@ export type NavigationTab =
   | 'grades'
   | 'calendar'
   | 'jeep'
-  | 'dcbus'
   | 'announcements'
   | 'chat'
   | 'spots'
@@ -137,7 +135,6 @@ export const Navbar: React.FC<NavbarProps> = ({
   // Secondary Tabs presented in the Mobile "Hub" Modal Sheet & Hub Page
   const mobileSecondaryTabs = [
     { id: 'community' as TabType, label: 'Student Community', subtitle: 'Discussions, tips & lost and found', icon: MessageSquarePlus },
-    { id: 'dcbus' as TabType, label: 'DC Bus Interim', subtitle: 'Davao City bus transit & web portal', icon: Map },
     { id: 'announcements' as TabType, label: 'Campus Bulletins & DepEd', subtitle: 'Suspensions & official notices', icon: Bell, badge: unreadAnnouncementsCount },
     { id: 'gpa' as TabType, label: 'GWA Calculator', subtitle: 'Grades simulator & goals', icon: GraduationCap },
     { id: 'calendar' as TabType, label: 'Academic Calendar', subtitle: 'Davao campus schedules', icon: CalendarDays },
@@ -177,7 +174,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     <>
       {/* Floating Mobile Dock Bar */}
       <nav 
-        className={`md:hidden fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-3 right-3 max-w-md mx-auto z-40 transition-all duration-300 ease-in-out ${
+        className={`md:hidden fixed bottom-1 left-3 right-3 max-w-md mx-auto z-40 pb-[max(env(safe-area-inset-bottom),0.5rem)] transition-all duration-300 ease-in-out ${
           shouldHide 
             ? 'translate-y-36 opacity-0 pointer-events-none' 
             : 'translate-y-0 opacity-100'

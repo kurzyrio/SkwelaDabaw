@@ -548,7 +548,7 @@ public class SkwelaOngoingService extends Service {
 
         // Bind 4 Quick Action Chips (Timetable, DC Bus, Tasks, Lounge)
         PendingIntent schedIntent = createTabPendingIntent("schedule", 1001);
-        PendingIntent busIntent = createTabPendingIntent("dcbus", 1002);
+        PendingIntent busIntent = createTabPendingIntent("jeep", 1002);
         PendingIntent tasksIntent = createTabPendingIntent("tasks", 1003);
         PendingIntent chatIntent = createTabPendingIntent("chat", 1004);
 

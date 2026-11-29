@@ -5,7 +5,6 @@ import { Navbar, NavigationTab } from './components/layout/Navbar';
 import { OfflineBanner } from './components/layout/OfflineBanner';
 import { ScheduleManager } from './components/schedule/ScheduleManager';
 import { JeepRouteFinder } from './components/jeep/JeepRouteFinder';
-import { DcBusPage } from './components/bus/DcBusPage';
 import { StudentCommunityChat } from './components/chat/StudentCommunityChat';
 import { AnnouncementBoard } from './components/announcements/AnnouncementBoard';
 import { CommunityPostsPage } from './components/community/CommunityPostsPage';
@@ -546,8 +545,9 @@ export function App() {
   // Listen for tab navigation requests across components
   useEffect(() => {
     const handleNavTab = (e: any) => {
-      const targetTab = typeof e?.detail === 'string' ? e.detail : e?.detail?.tab;
-      if (targetTab) {
+      const rawTab = typeof e?.detail === 'string' ? e.detail : e?.detail?.tab;
+      if (rawTab) {
+        const targetTab = String(rawTab).toLowerCase() === 'dcbus' ? 'jeep' : rawTab;
         navigateToTab(targetTab);
       }
     };
@@ -994,7 +994,7 @@ export function App() {
     const isFullScreenMap = activeTab === 'jeep' && isJeepMapFullScreen;
 
     return (
-      <div className={`skwela-app-shell relative z-10 min-h-screen bg-[var(--canvas-bg)] text-[var(--text-primary)] flex flex-col transition-colors ${(activeTab === 'dcbus' || activeTab === 'chat' || isFullScreenMap) ? 'h-[100dvh] overflow-hidden' : ''}`}>
+      <div className={`skwela-app-shell relative z-10 min-h-screen bg-[var(--canvas-bg)] text-[var(--text-primary)] flex flex-col transition-colors ${(activeTab === 'chat' || isFullScreenMap) ? 'h-[100dvh] overflow-hidden' : ''}`}>
         {/* Top Header */}
         {!isFullScreenMap && activeTab !== 'chat' && (
           <Header
@@ -1020,7 +1020,7 @@ export function App() {
         <main className={`flex-1 w-full mx-auto relative z-10 transition-all ${
           isFullScreenMap
             ? 'max-w-none w-full h-full p-0 flex flex-col overflow-hidden min-h-0'
-            : activeTab === 'dcbus' || activeTab === 'chat'
+            : activeTab === 'chat'
               ? 'max-w-none w-full p-0 flex flex-col overflow-hidden min-h-0'
               : 'max-w-6xl px-4 sm:px-6 py-3 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-8'
         }`}>
@@ -1046,7 +1046,7 @@ export function App() {
           {/* Tab Panels */}
           <div 
             key={activeTab} 
-            className={`${(activeTab === 'dcbus' || activeTab === 'chat' || isFullScreenMap) ? 'flex-1 min-h-0 flex flex-col overflow-hidden w-full h-full' : 'mt-2 animate-page-enter'}`}
+            className={`${(activeTab === 'chat' || isFullScreenMap) ? 'flex-1 min-h-0 flex flex-col overflow-hidden w-full h-full' : 'mt-2 animate-page-enter'}`}
           >
             {activeTab === 'schedule' && (
               <ErrorBoundary fallbackTitle="Class Schedule" onGoBack={handleBackTab} onReset={() => navigateToTab('schedule')}>
@@ -1087,14 +1087,8 @@ export function App() {
             {activeTab === 'jeep' && (
               <ErrorBoundary fallbackTitle="Jeepney Transit" onGoBack={handleBackTab} onReset={() => navigateToTab('schedule')}>
                 <JeepRouteFinder 
-                  onNavigateToBus={() => navigateToTab('dcbus')} 
                   onFullScreenChange={setIsJeepMapFullScreen}
                 />
-              </ErrorBoundary>
-            )}
-            {activeTab === 'dcbus' && (
-              <ErrorBoundary fallbackTitle="Davao City Bus" onGoBack={handleBackTab} onReset={() => navigateToTab('schedule')}>
-                <DcBusPage onNavigateToJeep={() => navigateToTab('jeep')} />
               </ErrorBoundary>
             )}
             {activeTab === 'announcements' && (
@@ -1155,7 +1149,7 @@ export function App() {
         </main>
 
         {/* Desktop Footer */}
-        {activeTab !== 'dcbus' && activeTab !== 'jeep' && !isFullScreenMap && (
+        {activeTab !== 'jeep' && !isFullScreenMap && (
           <footer className="hidden md:block py-5 text-center text-xs text-[#8E8E93] mt-auto relative z-10">
             <p className="font-medium text-[#8E8E93]">
               SkwelaDabaw • Davao Student Campus &amp; Transit System

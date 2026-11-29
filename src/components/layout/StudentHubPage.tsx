@@ -12,7 +12,6 @@ import {
   Compass,
   MessageSquarePlus,
   Info,
-  Bus,
   ShieldCheck,
   CloudSun,
   Users,
@@ -69,13 +68,6 @@ export const StudentHubPage: React.FC<StudentHubPageProps> = ({
     {
       groupKey: 'hub.group.transit',
       items: [
-        {
-          id: 'dcbus',
-          titleKey: 'hub.tool.dcbus.title',
-          descKey: 'hub.tool.dcbus.desc',
-          icon: Bus,
-          badge: 'Interim HPBS'
-        },
         {
           id: 'jeep',
           titleKey: 'hub.tool.jeep.title',

@@ -214,16 +214,6 @@ export const TRANSLATIONS: Record<string, Record<AppLanguage, string>> = {
     tl: 'Grading scale ng Pilipinas (1.00–5.00), Ateneo 4.0 QPI, at pagtatantya ng Latin honors.',
     ceb: 'Grading scale sa Pilipinas (1.00–5.00), Ateneo 4.0 QPI, ug banabana sa Latin honors.'
   },
-  'hub.tool.dcbus.title': {
-    en: 'DC Bus Interim Transit',
-    tl: 'Interim Bus ng Davao City',
-    ceb: 'Interim Bus sa Davao City'
-  },
-  'hub.tool.dcbus.desc': {
-    en: 'Davao City HPBS routes, coastal interim bus schedules, and service etiquette guide.',
-    tl: 'Mga ruta ng HPBS sa Davao, iskedyul ng coastal bus, at gabay sa tamang sakay.',
-    ceb: 'Mga rota sa HPBS sa Davao, iskedyul sa coastal bus, ug giya sa saktong pagsakay.'
-  },
   'hub.tool.jeep.title': {
     en: 'Davao Jeepney Routes & Fares',
     tl: 'Mga Ruta ng Jeep at Pamasahe sa Davao',

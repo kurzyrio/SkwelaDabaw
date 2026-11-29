@@ -21,7 +21,6 @@ export interface JeepHubPageProps {
   onOpenFare: () => void;
   onOpenSafety: () => void;
   onOpenGuide?: () => void;
-  onNavigateToBus?: () => void;
 }
 
 interface HubItem {
@@ -46,8 +45,7 @@ export const JeepHubPage: React.FC<JeepHubPageProps> = ({
   onOpenSchools,
   onOpenFare,
   onOpenSafety,
-  onOpenGuide,
-  onNavigateToBus
+  onOpenGuide
 }) => {
   const groups: HubGroup[] = [
     {
@@ -99,15 +97,7 @@ export const JeepHubPage: React.FC<JeepHubPageProps> = ({
           icon: ShieldAlert,
           badge: 'CTTMO Rules',
           onClick: onOpenSafety
-        },
-        ...(onNavigateToBus ? [{
-          id: 'dcbus',
-          title: 'Davao Interim Bus (DC Bus)',
-          desc: 'Live tracking and route information for 9 interim HPBS city bus routes.',
-          icon: Bus,
-          badge: 'City Bus',
-          onClick: onNavigateToBus
-        }] : [])
+        }
       ]
     }
   ];

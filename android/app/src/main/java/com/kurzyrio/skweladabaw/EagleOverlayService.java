@@ -889,7 +889,7 @@ public class EagleOverlayService extends Service {
         bindTabLaunch(R.id.ov_task_row, "tasks");
         bindTabLaunch(R.id.ov_nav_schedule, "schedule");
         bindTabLaunch(R.id.ov_nav_jeep, "jeep");
-        bindTabLaunch(R.id.ov_nav_bus, "dcbus");
+        bindTabLaunch(R.id.ov_nav_bus, "jeep");
         bindTabLaunch(R.id.ov_nav_tasks, "tasks");
     }
 
