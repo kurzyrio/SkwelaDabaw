@@ -1,18 +1,38 @@
 import { initializeApp, getApps, FirebaseApp } from 'firebase/app';
-import { getAuth, Auth, GoogleAuthProvider } from 'firebase/auth';
+import {
+  getAuth,
+  initializeAuth,
+  indexedDBLocalPersistence,
+  browserLocalPersistence,
+  browserPopupRedirectResolver,
+  Auth,
+  GoogleAuthProvider
+} from 'firebase/auth';
 import { getFirestore, Firestore } from 'firebase/firestore';
 
 /**
  * SkwelaDabaw Firebase Configuration
  * Created by: Kurzyrio
- * 
- * Works seamlessly with environment variables (e.g. VITE_FIREBASE_API_KEY)
- * or falls back gracefully to offline/local emulation mode.
+ *
+ * Uses same-origin authDomain when hosted on Firebase Hosting so iOS Safari ITP
+ * does not block redirect/popup session state, with explicit IndexedDB -> localStorage persistence.
  */
+
+const DEFAULT_AUTH_DOMAIN = import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || 'skweladabaw.firebaseapp.com';
+
+function resolveFirebaseAuthDomain(): string {
+  if (typeof window !== 'undefined' && window.location?.hostname) {
+    const host = window.location.hostname.toLowerCase();
+    if (host === 'skweladabaw.web.app' || host === 'skweladabaw.firebaseapp.com') {
+      return host;
+    }
+  }
+  return DEFAULT_AUTH_DOMAIN;
+}
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY || '',
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || 'skweladabaw.firebaseapp.com',
+  authDomain: resolveFirebaseAuthDomain(),
   projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || 'skweladabaw',
   storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || 'skweladabaw.firebasestorage.app',
   messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '',
@@ -36,7 +56,17 @@ try {
   } else {
     app = getApps()[0];
   }
-  auth = getAuth(app);
+
+  try {
+    auth = initializeAuth(app, {
+      persistence: [indexedDBLocalPersistence, browserLocalPersistence],
+      popupRedirectResolver: browserPopupRedirectResolver
+    });
+  } catch {
+    // Fallback if Auth was already initialized (e.g., HMR) or environment restricts persistence
+    auth = getAuth(app);
+  }
+
   db = getFirestore(app);
 } catch (error) {
   console.warn('Firebase initialized in offline/fallback mode:', error);

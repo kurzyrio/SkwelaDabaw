@@ -71,6 +71,8 @@ import { applyTheme, DEFAULT_THEME_ID, hydrateCustomThemes } from './themes';
 import { ThemeWallpaperLayer } from './components/common/ThemeWallpaperLayer';
 import { ThemeInstallModal } from './components/themes/ThemeInstallModal';
 import { extractThemeIdFromUrl } from './services/themeDownloadService';
+import { initPwaRuntime, checkAuthRedirectAndEviction } from './services/pwaBootIntegration';
+import { subscribeToPwaUpdates, applyPwaUpdate } from './services/pwaLifecycle';
 
 export type AppView = 'main' | 'settings' | 'about' | 'changelog' | 'feedback' | 'import-schedule';
 
@@ -128,6 +130,7 @@ export function App() {
   const [isChatTyping, setIsChatTyping] = useState<boolean>(false);
   const [pendingImportCode, setPendingImportCode] = useState<string | undefined>(undefined);
   const [pendingThemeInstallId, setPendingThemeInstallId] = useState<string | null>(null);
+  const [pwaUpdateReady, setPwaUpdateReady] = useState<boolean>(false);
 
   const { activeAlert, dismissAlert } = useScheduleAlarm();
 
@@ -297,6 +300,41 @@ export function App() {
       }
       scheduleCommuteAndEasterNotifications(safeScheds).catch(() => {});
     }).catch(console.warn);
+  }, []);
+
+  // Initialize PWA lifecycle, foreground sync coordinator, OAuth redirect recovery, and iOS storage guard
+  useEffect(() => {
+    const stopPwa = initPwaRuntime();
+    const unsubscribeUpdates = subscribeToPwaUpdates((state) => {
+      if (state.needRefresh) {
+        setPwaUpdateReady(true);
+      }
+    });
+
+    checkAuthRedirectAndEviction()
+      .then((res) => {
+        if (res.redirectSession) {
+          forceUnlockBodyScroll();
+          setUserSession(res.redirectSession);
+          if (res.needsOnboardingSetup) {
+            setCurrentView('main');
+            setViewHistory(['main']);
+            setPendingOnboardingGoogleSession(res.redirectSession);
+            setIsOnboardingOpen(true);
+          } else {
+            setPendingOnboardingGoogleSession(null);
+            setIsOnboardingOpen(false);
+          }
+        } else if (res.recovered) {
+          setUserSession(getSavedSession());
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      stopPwa();
+      unsubscribeUpdates();
+    };
   }, []);
 
   // ─── STRICT 4-STATE PROFILE VERIFICATION FLOW ─────────────────────────────
@@ -1258,6 +1296,30 @@ export function App() {
         onClose={() => setPendingThemeInstallId(null)}
         onThemeEquipped={(newId) => setTheme(newId)}
       />
+
+      {/* PWA Service Worker Update Ready Prompt (Web/PWA only) */}
+      {pwaUpdateReady && !Capacitor.isNativePlatform() && !showSplashScreen && (
+        <div className="fixed bottom-[calc(max(env(safe-area-inset-bottom),0.75rem)+4.5rem)] md:bottom-5 left-0 right-0 px-4 z-[9998] flex justify-center pointer-events-none select-none">
+          <div className="pointer-events-auto flex items-center gap-3 px-4 py-2.5 rounded-2xl bg-[var(--card-bg)]/95 backdrop-blur-xl border border-[var(--card-border)] text-[var(--text-primary)] shadow-2xl">
+            <span className="text-xs font-semibold">App update ready</span>
+            <button
+              type="button"
+              onClick={() => void applyPwaUpdate()}
+              className="px-3 py-1 rounded-xl text-xs font-bold bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] pressable"
+            >
+              Reload
+            </button>
+            <button
+              type="button"
+              onClick={() => setPwaUpdateReady(false)}
+              aria-label="Dismiss update notice"
+              className="p-1 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            >
+              <CloseIcon className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Android Hardware Back Button Double-Tap Exit Notification */}
       <ExitToast isVisible={isExitToastVisible} />

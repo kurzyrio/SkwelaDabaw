@@ -18,6 +18,12 @@ export interface CachedImageRecord {
   timestamp: number;
 }
 
+export interface SyncMetaRecord {
+  key: string;
+  value: unknown;
+  updatedAt: string;
+}
+
 export class SkwelaDabawDatabase extends Dexie {
   schedules!: Table<ClassSchedule, number>;
   tasks!: Table<TaskItem, number>;
@@ -28,6 +34,7 @@ export class SkwelaDabawDatabase extends Dexie {
   dayReminders!: Table<DayReminderItem, number>;
   feedback!: Table<StudentFeedbackRecord, number>;
   cachedImages!: Table<CachedImageRecord, string>;
+  syncMeta!: Table<SyncMetaRecord, string>;
 
   get classes(): Table<ClassSchedule, number> {
     return this.schedules;
@@ -79,6 +86,10 @@ export class SkwelaDabawDatabase extends Dexie {
     this.version(6).stores({
       cachedImages: '&url, timestamp'
     });
+
+    this.version(7).stores({
+      syncMeta: '&key'
+    });
   }
 }
 
@@ -112,7 +123,8 @@ export async function clearAllDexieData(reseedProfile = false): Promise<void> {
     db.offlineChatQueue,
     db.dayReminders,
     db.feedback,
-    db.cachedImages
+    db.cachedImages,
+    db.syncMeta
   ];
   await db.transaction('rw', allTables, async () => {
     await Promise.all(allTables.map((t) => t.clear()));
