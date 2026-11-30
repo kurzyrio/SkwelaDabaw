@@ -29,6 +29,7 @@ import { LatLng } from '../../utils/davaoTransitRouter';
 import { useProcessingOverlay } from '../../contexts/ProcessingOverlayContext';
 import { syncLocalDataToCloud } from '../../services/cloudSyncService';
 import { getSavedSession } from '../../services/authService';
+import { useScreenCoachMarks } from '../../contexts/CoachMarkContext';
 
 export interface JeepSavedPageProps {
   onPlanTrip: (origin: LatLng, destination: LatLng) => void;
@@ -43,6 +44,7 @@ export const JeepSavedPage: React.FC<JeepSavedPageProps> = ({
   onOpenMapForPin,
   onBack
 }) => {
+  useScreenCoachMarks('jeep_saved');
   const [savedPlaces, setSavedPlaces] = useState<SavedPlace[]>([]);
   const [favoriteRoutes, setFavoriteRoutes] = useState<FavoriteRoute[]>([]);
   const [recentTrips, setRecentTrips] = useState<RecentTrip[]>([]);
@@ -236,14 +238,14 @@ export const JeepSavedPage: React.FC<JeepSavedPageProps> = ({
       </div>
 
       {/* 1. SAVED PLACES SECTION */}
-      <div className="space-y-3">
+      <div data-coachmark="jeep-saved-places-section" className="space-y-3">
         <div className="flex items-center justify-between flex-wrap gap-2">
           <h3 className="text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider flex items-center gap-1.5">
             <MapPin className="w-3.5 h-3.5 text-[var(--accent-color)]" />
             <span>Saved Places ({savedPlaces.length})</span>
           </h3>
 
-          <div className="flex items-center gap-1.5 flex-wrap">
+          <div data-coachmark="jeep-saved-actions" className="flex items-center gap-1.5 flex-wrap">
             {!savedPlaces.some(p => p.type === 'home') && (
               <button
                 type="button"

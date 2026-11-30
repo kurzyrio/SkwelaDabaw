@@ -18,10 +18,12 @@ import { queueCloudSync, syncLocalDataToCloud } from '../../services/cloudSyncSe
 import { generateSyncUUID, recordSyncDeletion } from '../../services/userScope';
 import { getSavedSession } from '../../services/authService';
 import { useProcessingOverlay } from '../../contexts/ProcessingOverlayContext';
+import { useScreenCoachMarks } from '../../contexts/CoachMarkContext';
 
 type AllowanceFrequency = 'daily' | 'weekly' | 'monthly' | 'custom_days';
 
 export const BudgetTracker: React.FC = () => {
+  useScreenCoachMarks('budget');
   const [allowanceFrequency, setAllowanceFrequency] = useState<AllowanceFrequency>(() => {
     return (localStorage.getItem('skweladabaw_baon_frequency') as AllowanceFrequency) || 'daily';
   });
@@ -247,7 +249,7 @@ export const BudgetTracker: React.FC = () => {
           </div>
 
           {/* Frequency Segmented Control */}
-          <div className="w-full sm:w-auto space-y-1">
+          <div data-coachmark="budget-frequency" className="w-full sm:w-auto space-y-1">
             <span className="text-[10px] font-semibold text-[var(--text-secondary)] uppercase tracking-wider block">
               Frequency
             </span>
@@ -270,7 +272,7 @@ export const BudgetTracker: React.FC = () => {
         </div>
 
         {/* Amount Input and Active Days Inset */}
-        <div className="pt-3 border-t border-[var(--card-border)] grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+        <div data-coachmark="budget-amount-row" className="pt-3 border-t border-[var(--card-border)] grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
           <div className="flex items-center gap-2">
             <label className="text-xs font-semibold text-[var(--text-secondary)]">
               {allowanceFrequency.charAt(0).toUpperCase() + allowanceFrequency.slice(1)} Baon (₱):
@@ -334,6 +336,7 @@ export const BudgetTracker: React.FC = () => {
           Today's Recorded Expenses
         </h4>
         <button
+          data-coachmark="budget-add-expense"
           onClick={() => setIsAdding(!isAdding)}
           className="px-3.5 py-1.5 rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-xs font-bold flex items-center gap-1 pressable"
         >

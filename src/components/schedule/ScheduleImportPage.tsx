@@ -63,6 +63,7 @@ import { syncScheduleToWidgets } from '../../services/widgetService';
 import { useBackHandler } from '../../hooks/useBackHandler';
 import { BackPriority } from '../../services/navigationManager';
 import { useProcessingOverlay } from '../../contexts/ProcessingOverlayContext';
+import { useScreenCoachMarks } from '../../contexts/CoachMarkContext';
 
 export interface ScheduleImportPageProps {
   onBack: () => void;
@@ -112,6 +113,8 @@ export const ScheduleImportPage: React.FC<ScheduleImportPageProps> = ({
   const [parsedSchedules, setParsedSchedules] = useState<ClassSchedule[]>([]);
   const [selectedIndices, setSelectedIndices] = useState<Set<number>>(new Set());
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  useScreenCoachMarks('import_schedule', { enabled: !isProcessing && parsedSchedules.length === 0 });
 
   // Auto-select all parsed subjects on change and reset import completion flag
   useEffect(() => {
@@ -761,6 +764,7 @@ export const ScheduleImportPage: React.FC<ScheduleImportPageProps> = ({
           {/* Scanner Reachability Status Badge & Re-probe Button */}
           <button
             type="button"
+            data-coachmark="import-scanner-status"
             onClick={probeAiReachability}
             disabled={isCheckingAi}
             title={aiReachability?.message || 'Tap to re-check scanner connectivity'}
@@ -957,7 +961,7 @@ export const ScheduleImportPage: React.FC<ScheduleImportPageProps> = ({
           /* INPUT METHODS SELECTION */
           <div className="space-y-5 animate-fade-in">
             {/* Top Navigation Mode Ribbon */}
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 p-1.5 rounded-2xl bg-[var(--nested-bg)] border border-[var(--card-border)]">
+            <div data-coachmark="import-mode-tabs" className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 p-1.5 rounded-2xl bg-[var(--nested-bg)] border border-[var(--card-border)]">
               <button
                 type="button"
                 onClick={() => setImportMode('qr-scan')}

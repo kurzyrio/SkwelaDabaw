@@ -33,6 +33,7 @@ import { useBackHandler, BackPriority } from '../../hooks/useBackHandler';
 import { useProcessingOverlay } from '../../contexts/ProcessingOverlayContext';
 import { EagleBuddy } from '../common/EagleBuddy';
 import confetti from 'canvas-confetti';
+import { useScreenCoachMarks } from '../../contexts/CoachMarkContext';
 
 const formatTime12h = (t24?: string) => {
   if (!t24) return '';
@@ -98,6 +99,10 @@ export const TaskTrackerPage: React.FC = () => {
     setShowEditModal(false);
     setEditingTask(null);
   }, BackPriority.MODAL, 'task_edit_modal');
+
+  useScreenCoachMarks('tasks', {
+    enabled: !showAddModal && !showEditModal && !taskPendingDelete
+  });
 
 
 
@@ -292,6 +297,7 @@ export const TaskTrackerPage: React.FC = () => {
 
           <button
             type="button"
+            data-coachmark="tasks-add-btn"
             onClick={() => setShowAddModal(true)}
             className="px-4 py-2 rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] font-bold text-xs shadow-sm flex items-center gap-1.5 self-start sm:self-auto pressable"
           >
@@ -301,7 +307,7 @@ export const TaskTrackerPage: React.FC = () => {
         </div>
 
         {/* Filter Segmented Control */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+        <div data-coachmark="tasks-filters" className="flex items-center gap-1.5 overflow-x-auto pb-1">
           {[
             { id: 'all', label: `All (${tasks.length})` },
             { id: 'pending', label: `Pending (${tasks.filter(t => !t.completed).length})` },

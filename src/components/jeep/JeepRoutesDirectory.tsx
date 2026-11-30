@@ -22,6 +22,7 @@ import {
   GeoJsonFeature, 
   RawTransitRoute 
 } from '../../utils/davaoTransitRouter';
+import { useScreenCoachMarks } from '../../contexts/CoachMarkContext';
 
 export interface JeepRoutesDirectoryProps {
   features: GeoJsonFeature[];
@@ -36,6 +37,7 @@ export const JeepRoutesDirectory: React.FC<JeepRoutesDirectoryProps> = ({
   onSelectRouteForMap,
   onBack
 }) => {
+  useScreenCoachMarks('jeep_routes', { enabled: features.length > 0 });
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedCategory, setSelectedCategory] = useState<'all' | 'jeep' | 'bus' | 'provincial'>('all');
   const [selectedRoute, setSelectedRoute] = useState<GeoJsonFeature | null>(null);
@@ -110,7 +112,7 @@ export const JeepRoutesDirectory: React.FC<JeepRoutesDirectoryProps> = ({
       </div>
 
       {/* Search Input Bar */}
-      <div className="relative">
+      <div data-coachmark="jeep-routes-search" className="relative">
         <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--text-muted)]" />
         <input
           type="text"
@@ -131,7 +133,7 @@ export const JeepRoutesDirectory: React.FC<JeepRoutesDirectoryProps> = ({
       </div>
 
       {/* Category Filter Pills */}
-      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+      <div data-coachmark="jeep-routes-filters" className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
         {[
           { id: 'all', label: `All Routes (${counts.all})` },
           { id: 'jeep', label: `Jeepneys (${counts.jeep})` },
@@ -164,7 +166,7 @@ export const JeepRoutesDirectory: React.FC<JeepRoutesDirectoryProps> = ({
 
       {/* Route Cards Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-        {filteredFeatures.map(feature => {
+        {filteredFeatures.map((feature, idx) => {
           const modeLabel = feature.properties.mode === 'dc_bus' 
             ? 'DC Bus' 
             : feature.properties.mode === 'provincial' 
@@ -176,6 +178,7 @@ export const JeepRoutesDirectory: React.FC<JeepRoutesDirectoryProps> = ({
           return (
             <div
               key={`${feature.properties.routeId}-${feature.properties.direction}`}
+              data-coachmark={idx === 0 ? 'jeep-routes-first-card' : undefined}
               className="p-3.5 rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)] shadow-sm hover:border-emerald-500/40 transition-all space-y-2.5 flex flex-col justify-between"
             >
               <div className="space-y-1.5">

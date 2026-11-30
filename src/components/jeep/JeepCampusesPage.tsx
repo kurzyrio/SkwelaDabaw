@@ -13,6 +13,7 @@ import {
 import { DAVAO_CAMPUSES } from '../../data/davaoCampuses';
 import { DavaoCampus } from '../../types';
 import { getSavedPlaces, savePlace, deletePlace, SavedPlace } from '../../services/savedRoutesService';
+import { useScreenCoachMarks } from '../../contexts/CoachMarkContext';
 
 export interface JeepCampusesPageProps {
   onBack: () => void;
@@ -23,6 +24,7 @@ export const JeepCampusesPage: React.FC<JeepCampusesPageProps> = ({
   onBack,
   onPlanToCampus
 }) => {
+  useScreenCoachMarks('jeep_campuses');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [savedPlaceNames, setSavedPlaceNames] = useState<Set<string>>(() => {
@@ -124,7 +126,7 @@ export const JeepCampusesPage: React.FC<JeepCampusesPageProps> = ({
 
       {/* Search & Category Filter Bar */}
       <div className="p-3 bg-[var(--card-bg)] border-b border-[var(--card-border)] space-y-2.5 shrink-0">
-        <div className="relative">
+        <div data-coachmark="jeep-campuses-search" className="relative">
           <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
@@ -136,7 +138,7 @@ export const JeepCampusesPage: React.FC<JeepCampusesPageProps> = ({
         </div>
 
         {/* Filter Pills */}
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+        <div data-coachmark="jeep-campuses-filters" className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
           {categories.map(cat => (
             <button
               key={cat.id}
@@ -162,11 +164,12 @@ export const JeepCampusesPage: React.FC<JeepCampusesPageProps> = ({
             <p className="text-xs">No campuses found matching your search</p>
           </div>
         ) : (
-          filteredCampuses.map(campus => {
+          filteredCampuses.map((campus, idx) => {
             const isBookmarked = savedPlaceNames.has(campus.name);
             return (
               <div
                 key={campus.id}
+                data-coachmark={idx === 0 ? 'jeep-campuses-first-card' : undefined}
                 className="p-3.5 rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)] hover:border-[var(--card-hover-border)] transition-all shadow-xs space-y-2.5"
               >
                 {/* Title & Actions */}

@@ -13,6 +13,7 @@ import { ClassSchedule } from '../../types';
 import confetti from 'canvas-confetti';
 import { PageIntroGuide } from '../common/PageIntroGuide';
 import { CustomSelect } from '../common/CustomSelect';
+import { useScreenCoachMarks } from '../../contexts/CoachMarkContext';
 
 type GradingScaleType = 'qpi-4.0' | '1.0-5.0' | 'percentage';
 
@@ -48,6 +49,7 @@ const STANDARD_NUMERICAL_OPTIONS = [
 ];
 
 export const GpaCalculatorPage: React.FC = () => {
+  useScreenCoachMarks('gpa');
   const [gradingScale, setGradingScale] = useState<GradingScaleType>('1.0-5.0');
   const [courses, setCourses] = useState<CourseGradeRow[]>([]);
 
@@ -215,7 +217,7 @@ export const GpaCalculatorPage: React.FC = () => {
           </div>
 
           {/* Scale Selector */}
-          <div className="w-full sm:w-auto space-y-1">
+          <div data-coachmark="gpa-scale-selector" className="w-full sm:w-auto space-y-1">
             <span className="text-[10px] font-semibold text-[var(--text-secondary)] uppercase tracking-wider block">
               Grading Scale
             </span>
@@ -246,6 +248,7 @@ export const GpaCalculatorPage: React.FC = () => {
         <div className="flex items-center gap-2 pt-2 border-t border-[var(--card-border)] flex-wrap">
           <button
             type="button"
+            data-coachmark="gpa-sync-btn"
             onClick={handleImportFromTimetable}
             className="px-3.5 py-1.5 rounded-full bg-[var(--nested-bg)] border border-[var(--nested-border)] text-[var(--text-primary)] text-xs font-semibold flex items-center gap-1.5 hover:opacity-90 pressable"
           >
@@ -255,6 +258,7 @@ export const GpaCalculatorPage: React.FC = () => {
 
           <button
             type="button"
+            data-coachmark="gpa-simulator-btn"
             onClick={() => setShowSimulator(!showSimulator)}
             className={`px-3.5 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-all pressable ${
               showSimulator ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] font-bold shadow-xs' : 'bg-[var(--nested-bg)] border border-[var(--nested-border)] text-[var(--text-primary)] hover:opacity-90'
@@ -347,6 +351,7 @@ export const GpaCalculatorPage: React.FC = () => {
 
           <button
             type="button"
+            data-coachmark="gpa-add-course"
             onClick={handleAddCourse}
             className="px-3.5 py-1.5 rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] font-bold text-xs shadow-sm flex items-center gap-1 pressable"
           >

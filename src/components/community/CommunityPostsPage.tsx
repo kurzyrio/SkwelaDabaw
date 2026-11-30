@@ -43,6 +43,7 @@ import { CustomSelect, CustomSelectOption } from '../common/CustomSelect';
 import { useBackHandler, BackPriority } from '../../hooks/useBackHandler';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 import { useProcessingOverlay } from '../../contexts/ProcessingOverlayContext';
+import { useScreenCoachMarks } from '../../contexts/CoachMarkContext';
 
 interface CommunityPostsPageProps {
   userSession?: StudentAuthSession;
@@ -54,6 +55,7 @@ export const CommunityPostsPage: React.FC<CommunityPostsPageProps> = ({
   onOpenAuth
 }) => {
   const { withProcessing } = useProcessingOverlay();
+  useScreenCoachMarks('community');
   const [posts, setPosts] = useState<CommunityPost[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -410,7 +412,7 @@ export const CommunityPostsPage: React.FC<CommunityPostsPageProps> = ({
       />
 
       {/* Top Composer Trigger Box */}
-      <div className="p-4 sm:p-5 rounded-3xl bg-[var(--card-bg)] border border-[var(--card-border)] space-y-3 shadow-xs">
+      <div data-coachmark="community-composer" className="p-4 sm:p-5 rounded-3xl bg-[var(--card-bg)] border border-[var(--card-border)] space-y-3 shadow-xs">
         <div className="flex items-center gap-3">
           <CachedAvatar
             src={userSession?.avatar}
@@ -442,7 +444,7 @@ export const CommunityPostsPage: React.FC<CommunityPostsPageProps> = ({
 
       {/* Search & Category Pills */}
       <div className="space-y-2.5">
-        <div className="relative">
+        <div data-coachmark="community-search" className="relative">
           <Search className="w-4 h-4 text-[var(--text-secondary)] absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
@@ -453,7 +455,7 @@ export const CommunityPostsPage: React.FC<CommunityPostsPageProps> = ({
           />
         </div>
 
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+        <div data-coachmark="community-categories" className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
           {[
             { id: 'all', label: 'All Discussions' },
             { id: 'my_campus', label: userCampus ? userCampus.shortName : 'My Campus' },

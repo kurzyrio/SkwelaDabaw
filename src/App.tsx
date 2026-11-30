@@ -60,6 +60,7 @@ import { initPwaRuntime, checkAuthRedirectAndEviction } from './services/pwaBoot
 import { subscribeToPwaUpdates, applyPwaUpdate } from './services/pwaLifecycle';
 import { IosInstallGuideModal, isIosInstallGuideSnoozed, snoozeIosInstallGuide } from './components/pwa/IosInstallGuideModal';
 import { isAndroidNative, isIosDevice, isStandalonePwa } from './utils/platform';
+import { CoachMarkProvider } from './contexts/CoachMarkContext';
 
 const JeepRouteFinder = React.lazy(() =>
   import('./components/jeep/JeepRouteFinder').then((m) => ({ default: m.JeepRouteFinder }))
@@ -1315,12 +1316,24 @@ export function App() {
     );
   };
 
+  const isCoachMarkBlocked =
+    showSplashScreen ||
+    isOnboardingOpen ||
+    Boolean(appConfig?.maintenance?.enabled && !isMaintenanceBypassed) ||
+    Boolean(activeAnnouncement) ||
+    isBatteryModalOpen ||
+    isSessionExpiredModalOpen ||
+    isMissingProfileModalOpen ||
+    Boolean(pendingThemeInstallId) ||
+    isIosInstallGuideOpen;
+
   return (
     <ErrorBoundary 
       fallbackTitle="Application Shell" 
       onGoBack={() => { setCurrentView('main'); setActiveTab('schedule'); }}
       onReset={() => { setCurrentView('main'); setActiveTab('schedule'); }}
     >
+      <CoachMarkProvider isBlocked={isCoachMarkBlocked}>
       {/* GPU-Composited Wallpaper/GIF/Gradient Layer (renders null on official themes) */}
       <ThemeWallpaperLayer />
 
@@ -1453,6 +1466,7 @@ export function App() {
 
       {/* Android Hardware Back Button Double-Tap Exit Notification */}
       <ExitToast isVisible={isExitToastVisible} />
+      </CoachMarkProvider>
     </ErrorBoundary>
   );
 }

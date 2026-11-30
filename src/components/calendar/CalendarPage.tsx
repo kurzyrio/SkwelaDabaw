@@ -17,8 +17,10 @@ import { db } from '../../db';
 import { DayOfWeek, TaskItem } from '../../types';
 import { PageIntroGuide } from '../common/PageIntroGuide';
 import { toggleTaskDone } from '../../services/taskSyncService';
+import { useScreenCoachMarks } from '../../contexts/CoachMarkContext';
 
 export const CalendarPage: React.FC = () => {
+  useScreenCoachMarks('calendar');
   const [currentDate, setCurrentDate] = useState<Date>(new Date());
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
 
@@ -177,7 +179,7 @@ export const CalendarPage: React.FC = () => {
             </p>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div data-coachmark="calendar-controls" className="flex items-center gap-1.5">
             <button
               onClick={handleToday}
               className="px-3.5 py-1.5 rounded-full bg-[var(--nested-bg)] border border-[var(--nested-border)] text-[var(--text-primary)] text-xs font-semibold hover:opacity-90 pressable"
@@ -209,7 +211,7 @@ export const CalendarPage: React.FC = () => {
         </div>
 
         {/* Calendar Day Grid */}
-        <div className="grid grid-cols-7 gap-1">
+        <div data-coachmark="calendar-grid" className="grid grid-cols-7 gap-1">
           {calendarDays.map((d, idx) => {
             const hasClasses = schedules.some((s) => s.days.includes(dayOfWeekNames[d.date.getDay()]));
             const hasTasks = tasks.some((t) => t.dueDate === d.dateString);
@@ -248,7 +250,7 @@ export const CalendarPage: React.FC = () => {
       </div>
 
       {/* Selected Day Agenda Inset Card */}
-      <div className="p-5 sm:p-6 rounded-3xl bg-[var(--card-bg)] border border-[var(--card-border)] space-y-4">
+      <div data-coachmark="calendar-agenda" className="p-5 sm:p-6 rounded-3xl bg-[var(--card-bg)] border border-[var(--card-border)] space-y-4">
         <div className="border-b border-[var(--card-border)] pb-3">
           <h3 className="text-base font-bold text-[var(--text-primary)]">
             Agenda for {selectedDayOfWeek}, {monthNames[selectedDate.getMonth()]} {selectedDate.getDate()}

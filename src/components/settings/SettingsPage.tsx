@@ -55,7 +55,8 @@ import {
   Bot,
   CloudSun,
   QrCode,
-  Mail
+  Mail,
+  RotateCcw
 } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { LegalModal } from '../common/LegalModal';
@@ -276,6 +277,7 @@ const TAP_SPEED_OPTIONS: { id: 'snappy' | 'normal' | 'gentle'; name: string; des
 ];
 
 import { DiagnosticsSettingsView } from './DiagnosticsSettingsView';
+import { useCoachMarks, useScreenCoachMarks } from '../../contexts/CoachMarkContext';
 
 interface SettingsPageProps {
   userSession: UserSession;
@@ -305,6 +307,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   onStartFreshOnboarding
 }) => {
   const { withProcessing, showProcessing, hideProcessing } = useProcessingOverlay();
+  const { replayAllTutorials, progress: tutorialProgress } = useCoachMarks();
+  const [tutorialResetToast, setTutorialResetToast] = useState<boolean>(false);
   const [activeCategory, setActiveCategory] = useState<SettingsCategory | null>(initialCategory || null);
   const [isOverlayPermGranted, setIsOverlayPermGranted] = useState<boolean>(false);
   const [taskMetrics, setTaskMetrics] = useState<{ total: number; pending: number; synced: number }>({
@@ -1667,6 +1671,27 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     : SETTINGS_CATEGORIES[0];
   const ActiveCategoryIcon = activeCategoryOption.icon;
 
+  const handleReplayAllTutorials = () => {
+    replayAllTutorials();
+    setTutorialResetToast(true);
+  };
+
+  useScreenCoachMarks('settings', {
+    enabled:
+      !isViewingSubpage &&
+      !tutorialResetToast &&
+      !isLogoutModalOpen &&
+      !isResetModalOpen &&
+      !isImportModalOpen &&
+      !isEmailAuthOpen &&
+      !isChangePasswordOpen &&
+      !isIosInstallGuideOpen &&
+      !isEditProfileOpen &&
+      !isDeleteModalOpen &&
+      !legalModalTab &&
+      !isAccountLinkSyncModalOpen
+  });
+
   return (
     <div className="min-h-screen bg-[var(--canvas-bg)] text-[var(--text-primary)] flex flex-col animate-fade-in select-none w-full pb-28">
       {/* Top Header with Discord-Style Navigation */}
@@ -1766,11 +1791,31 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           </div>
         )}
 
+        {tutorialResetToast && (
+          <div className="p-3.5 rounded-2xl bg-[var(--card-bg)] border border-sky-500/40 text-[var(--text-primary)] font-semibold text-xs flex items-center justify-between gap-3 animate-fade-in shadow-sm">
+            <span className="flex items-center gap-2 min-w-0">
+              <Check className="w-4 h-4 text-sky-500 shrink-0" />
+              <span className="truncate">Interactive tutorials reset for every screen.</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setTutorialResetToast(false);
+                onBack();
+              }}
+              className="px-3 py-1.5 rounded-xl bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-xs font-bold shrink-0 pressable cursor-pointer"
+            >
+              Start Tour
+            </button>
+          </div>
+        )}
+
         {/* DISCORD-STYLE SETTINGS OVERVIEW MENU */}
         {!isViewingSubpage && (
           <div className="space-y-6 animate-fade-in">
             {/* User Profile Mini Banner */}
             <div 
+              data-coachmark="settings-profile-banner"
               onClick={() => setActiveCategory('account')}
               className="p-5 rounded-3xl bg-[var(--card-bg)] border border-[var(--card-border)] hover:border-[var(--card-hover-border)] transition-all flex items-center justify-between gap-4 cursor-pointer pressable shadow-xs"
             >
@@ -1852,7 +1897,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               </div>
 
               {/* SECTION: APP EXPERIENCE & CUSTOMIZATION */}
-              <div className="space-y-2">
+              <div data-coachmark="settings-appearance-section" className="space-y-2">
                 <div className="text-[11px] font-bold text-[var(--text-secondary)] uppercase tracking-wider px-2">
                   Appearance &amp; Experience
                 </div>
@@ -1970,7 +2015,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               )}
 
               {/* SECTION: STUDENT TOOLS & SCHEDULE */}
-              <div className="space-y-2">
+              <div data-coachmark="settings-academic-section" className="space-y-2">
                 <div className="text-[11px] font-bold text-[var(--text-secondary)] uppercase tracking-wider px-2">
                   Academic &amp; Student Tools
                 </div>
@@ -2019,6 +2064,28 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   System &amp; Support
                 </div>
                 <div className="rounded-3xl bg-[var(--card-bg)] border border-[var(--card-border)] overflow-hidden divide-y divide-[var(--card-border)] shadow-xs">
+                  <button
+                    type="button"
+                    data-coachmark="settings-replay-tutorials-row"
+                    onClick={handleReplayAllTutorials}
+                    className="w-full p-4 flex items-center justify-between gap-3 text-left hover:bg-[var(--nested-bg)] transition-colors pressable cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <div className="w-10 h-10 rounded-2xl bg-[var(--nested-bg)] border border-[var(--card-border)] flex items-center justify-center text-[var(--text-primary)] shrink-0">
+                        <RotateCcw className="w-5 h-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-sm font-bold text-[var(--text-primary)] truncate">
+                          Replay App Tutorials
+                        </div>
+                        <div className="text-xs text-[var(--text-secondary)] truncate mt-0.5">
+                          Show interactive spotlight walkthroughs again ({tutorialProgress.completed}/{tutorialProgress.total} viewed)
+                        </div>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-[var(--text-secondary)] shrink-0" />
+                  </button>
+
                   {[
                     SETTINGS_CATEGORIES.find(c => c.id === 'diagnostics')!,
                     SETTINGS_CATEGORIES.find(c => c.id === 'about')!
@@ -3590,6 +3657,18 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     <ChevronRight className="w-4 h-4 text-[var(--text-secondary)]" />
                   </button>
                 )}
+
+                <button
+                  type="button"
+                  onClick={handleReplayAllTutorials}
+                  className="py-2.5 px-4 rounded-xl bg-[var(--nested-bg)] hover:border-[var(--card-hover-border)] border border-[var(--card-border)] text-xs font-semibold text-[var(--text-primary)] flex items-center justify-between pressable cursor-pointer"
+                >
+                  <span className="flex items-center gap-2">
+                    <RotateCcw className="w-4 h-4 text-sky-500" />
+                    <span>Replay App Tutorials</span>
+                  </span>
+                  <ChevronRight className="w-4 h-4 text-[var(--text-secondary)]" />
+                </button>
               </div>
             </div>
 

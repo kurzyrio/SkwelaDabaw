@@ -69,6 +69,7 @@ import {
   SLOW_MODE_SECONDS 
 } from '../../services/securityService';
 import { getCachedAppConfig, subscribeToRemoteAppConfig } from '../../services/appConfigService';
+import { useScreenCoachMarks } from '../../contexts/CoachMarkContext';
 
 export const DEFAULT_CHANNELS: ChatChannel[] = [
   {
@@ -368,6 +369,19 @@ export const StudentCommunityChat: React.FC<StudentCommunityChatProps> = ({
   useBackHandler(isAlertPickerOpen, () => setIsAlertPickerOpen(false), BackPriority.MODAL, 'chat_alert_picker');
   useBackHandler(isSpotPickerOpen, () => setIsSpotPickerOpen(false), BackPriority.MODAL, 'chat_spot_picker');
   useBackHandler(isChannelsDrawerOpen, () => setIsChannelsDrawerOpen(false), BackPriority.MODAL, 'chat_channels_drawer');
+
+  useScreenCoachMarks('chat', {
+    enabled:
+      !showRulesModal &&
+      !isChannelsDrawerOpen &&
+      !isAttachmentDrawerOpen &&
+      !isRoutePickerOpen &&
+      !isAlertPickerOpen &&
+      !isSpotPickerOpen &&
+      !inspectingProfile &&
+      !reportingMessage &&
+      !pendingExternalUrl
+  });
 
   useEffect(() => {
     const unsubscribe = subscribeToRemoteAppConfig((cfg) => {
@@ -1046,6 +1060,7 @@ export const StudentCommunityChat: React.FC<StudentCommunityChatProps> = ({
           {/* Interactive Channel Drawer Trigger (Replaces # with clean title + chevron) */}
           <button
             type="button"
+            data-coachmark="chat-channel-switcher"
             onClick={() => setIsChannelsDrawerOpen(true)}
             className="flex items-center gap-2.5 min-w-0 p-1.5 -ml-1 rounded-2xl hover:bg-[var(--nested-bg)] transition-colors text-left pressable cursor-pointer group flex-1 max-w-sm"
           >
@@ -1078,6 +1093,7 @@ export const StudentCommunityChat: React.FC<StudentCommunityChatProps> = ({
           </button>
           <button
             type="button"
+            data-coachmark="chat-rules-btn"
             onClick={() => setShowRulesModal(true)}
             className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-[var(--nested-bg)] hover:border-[var(--card-hover-border)] border border-[var(--nested-border)] text-[var(--text-secondary)] transition-colors pressable"
             title="Safe Spaces Act and Community Rules"
@@ -1468,6 +1484,7 @@ export const StudentCommunityChat: React.FC<StudentCommunityChatProps> = ({
           </div>
           <button
             type="button"
+            data-coachmark="chat-guest-signin"
             onClick={async () => {
               if (onOpenAuth) {
                 onOpenAuth();
@@ -1607,6 +1624,7 @@ export const StudentCommunityChat: React.FC<StudentCommunityChatProps> = ({
           <div className="flex items-center gap-2">
             <button
               type="button"
+              data-coachmark="chat-attach-btn"
               onClick={() => setIsAttachmentDrawerOpen(true)}
               aria-label="Attach photo or transit card"
               className="p-2.5 rounded-2xl bg-[var(--input-bg)] border border-[var(--nested-border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-all shrink-0 pressable"

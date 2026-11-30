@@ -12,12 +12,14 @@ import {
   ArrowLeft
 } from 'lucide-react';
 import { calculateStudentFare } from '../../utils/davaoTransitRouter';
+import { useScreenCoachMarks } from '../../contexts/CoachMarkContext';
 
 export interface JeepFareCalculatorPageProps {
   onBack?: () => void;
 }
 
 export const JeepFareCalculatorPage: React.FC<JeepFareCalculatorPageProps> = ({ onBack }) => {
+  useScreenCoachMarks('jeep_fare');
   const [distanceKm, setDistanceKm] = useState<number>(5);
 
   const distanceMeters = distanceKm * 1000;
@@ -73,7 +75,7 @@ export const JeepFareCalculatorPage: React.FC<JeepFareCalculatorPageProps> = ({ 
       </div>
 
       {/* Interactive Fare Calculator Card */}
-      <div className="p-4 sm:p-5 rounded-3xl bg-[var(--card-bg)] border border-[var(--card-border)] shadow-md space-y-4">
+      <div data-coachmark="jeep-fare-calculator" className="p-4 sm:p-5 rounded-3xl bg-[var(--card-bg)] border border-[var(--card-border)] shadow-md space-y-4">
         {/* Distance Slider Section */}
         <div className="space-y-2">
           <div className="flex items-center justify-between text-xs font-bold text-[var(--text-primary)]">
@@ -158,7 +160,7 @@ export const JeepFareCalculatorPage: React.FC<JeepFareCalculatorPageProps> = ({ 
       </div>
 
       {/* Popular Davao Student Commute Matrix Table */}
-      <div className="p-4 sm:p-5 rounded-3xl bg-[var(--card-bg)] border border-[var(--card-border)] shadow-md space-y-3">
+      <div data-coachmark="jeep-fare-matrix" className="p-4 sm:p-5 rounded-3xl bg-[var(--card-bg)] border border-[var(--card-border)] shadow-md space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-bold text-[var(--text-primary)] flex items-center gap-1.5">
             <CreditCard className="w-4 h-4 text-[var(--accent-color)]" />

@@ -79,7 +79,7 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
 
         {/* Top Right Action Controls: Redesigned 911 & Profile Buttons */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2" data-coachmark="header-actions">
           {/* Live Davao Weather Capsule Button */}
           {onOpenWeather && (
             <button

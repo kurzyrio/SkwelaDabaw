@@ -58,6 +58,7 @@ import {
 } from '../../services/savedRoutesService';
 import { JeepSchoolSearchModal } from './JeepSchoolSearchModal';
 import { useBackHandler, BackPriority } from '../../hooks/useBackHandler';
+import { useScreenCoachMarks } from '../../contexts/CoachMarkContext';
 
 // Vite worker setup strictly as documented in https://openfreemap.org/quick_start/
 if (typeof (maplibregl as any).setWorkerUrl === 'function') {
@@ -331,6 +332,11 @@ export const JeepTransitMap: React.FC<JeepTransitMapProps> = ({
     BackPriority.MODAL,
     'jeep_gps_modal'
   );
+
+  useScreenCoachMarks('jeep_map', {
+    enabled: !pinPlacementMode && !isSearchModalOpen && !gpsModalState?.isOpen,
+    delayMs: 650
+  });
   useBackHandler(
     isStyleMenuOpen,
     () => setIsStyleMenuOpen(false),
@@ -1748,6 +1754,7 @@ export const JeepTransitMap: React.FC<JeepTransitMapProps> = ({
                 <div className="flex-1 flex flex-col gap-1.5 min-w-0">
                   {/* Origin (My Current Location) */}
                   <div 
+                    data-coachmark="jeep-map-origin"
                     onClick={() => {
                       setSearchTargetMode('origin');
                       setIsSearchModalOpen(true);
@@ -1772,6 +1779,7 @@ export const JeepTransitMap: React.FC<JeepTransitMapProps> = ({
 
                   {/* Destination */}
                   <div 
+                    data-coachmark="jeep-map-destination"
                     onClick={() => {
                       setSearchTargetMode('destination');
                       setIsSearchModalOpen(true);
@@ -1787,7 +1795,7 @@ export const JeepTransitMap: React.FC<JeepTransitMapProps> = ({
                 </div>
 
                 {/* Pin Mode Dropdown / Toggle */}
-                <div className="flex flex-col gap-1 shrink-0">
+                <div data-coachmark="jeep-map-pin-tools" className="flex flex-col gap-1 shrink-0">
                   <button
                     type="button"
                     title="Swap Points"
@@ -1908,6 +1916,7 @@ export const JeepTransitMap: React.FC<JeepTransitMapProps> = ({
 
       {/* 5. RIGHT FLOATING CONTROLS */}
       <div
+        data-coachmark="jeep-map-controls"
         className={`absolute right-[max(1rem,env(safe-area-inset-right))] z-[75] flex flex-col gap-2 transition-all ${
           activeSingleRoute
             ? 'top-[calc(max(1rem,env(safe-area-inset-top))+11.5rem)]'

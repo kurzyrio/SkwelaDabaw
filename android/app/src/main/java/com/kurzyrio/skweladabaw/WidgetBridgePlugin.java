@@ -799,4 +799,103 @@ public class WidgetBridgePlugin extends Plugin {
             call.resolve(ret);
         }
     }
+
+    @PluginMethod
+    public void getCoachMarkPrefs(PluginCall call) {
+        JSObject ret = new JSObject();
+        try {
+            Context context = getContext();
+            SharedPreferences prefs = context.getSharedPreferences("SkwelaCoachMarks", Context.MODE_PRIVATE);
+            JSObject entries = new JSObject();
+            java.util.Map<String, ?> all = prefs.getAll();
+            if (all != null) {
+                for (java.util.Map.Entry<String, ?> entry : all.entrySet()) {
+                    Object val = entry.getValue();
+                    if (val != null) {
+                        entries.put(entry.getKey(), String.valueOf(val));
+                    }
+                }
+            }
+            long versionCode = 0;
+            try {
+                android.content.pm.PackageInfo pInfo = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    versionCode = pInfo.getLongVersionCode();
+                } else {
+                    @SuppressWarnings("deprecation")
+                    long legacyCode = pInfo.versionCode;
+                    versionCode = legacyCode;
+                }
+            } catch (Exception ignored) {}
+
+            ret.put("entries", entries);
+            ret.put("versionCode", versionCode);
+            ret.put("success", true);
+            call.resolve(ret);
+        } catch (Exception e) {
+            ret.put("success", false);
+            ret.put("error", e.getMessage());
+            call.resolve(ret);
+        }
+    }
+
+    @PluginMethod
+    public void setCoachMarkPrefs(PluginCall call) {
+        JSObject ret = new JSObject();
+        try {
+            JSObject entries = call.getObject("entries");
+            Context context = getContext();
+            SharedPreferences prefs = context.getSharedPreferences("SkwelaCoachMarks", Context.MODE_PRIVATE);
+            SharedPreferences.Editor editor = prefs.edit();
+            if (entries != null) {
+                java.util.Iterator<String> keys = entries.keys();
+                while (keys.hasNext()) {
+                    String k = keys.next();
+                    String v = entries.optString(k, null);
+                    if (v == null || v.isEmpty()) {
+                        editor.remove(k);
+                    } else {
+                        editor.putString(k, v);
+                    }
+                }
+            }
+            editor.apply();
+            ret.put("success", true);
+            call.resolve(ret);
+        } catch (Exception e) {
+            ret.put("success", false);
+            ret.put("error", e.getMessage());
+            call.resolve(ret);
+        }
+    }
+
+    @PluginMethod
+    public void clearCoachMarkPrefs(PluginCall call) {
+        JSObject ret = new JSObject();
+        try {
+            String prefix = call.getString("prefix");
+            Context context = getContext();
+            SharedPreferences prefs = context.getSharedPreferences("SkwelaCoachMarks", Context.MODE_PRIVATE);
+            SharedPreferences.Editor editor = prefs.edit();
+            if (prefix == null || prefix.isEmpty()) {
+                editor.clear();
+            } else {
+                java.util.Map<String, ?> all = prefs.getAll();
+                if (all != null) {
+                    for (String k : all.keySet()) {
+                        if (k.startsWith(prefix)) {
+                            editor.remove(k);
+                        }
+                    }
+                }
+            }
+            editor.apply();
+            ret.put("success", true);
+            call.resolve(ret);
+        } catch (Exception e) {
+            ret.put("success", false);
+            ret.put("error", e.getMessage());
+            call.resolve(ret);
+        }
+    }
 }

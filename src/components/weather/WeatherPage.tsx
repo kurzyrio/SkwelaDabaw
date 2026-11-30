@@ -25,6 +25,7 @@ import {
   DailyForecastItem 
 } from '../../services/weatherService';
 import { playEagleSound } from '../../utils/audio';
+import { useScreenCoachMarks } from '../../contexts/CoachMarkContext';
 
 interface WeatherPageProps {
   onBack?: () => void;
@@ -35,6 +36,8 @@ export const WeatherPage: React.FC<WeatherPageProps> = ({ onBack }) => {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+
+  useScreenCoachMarks('weather', { enabled: !isLoading });
 
   const loadWeather = async (force = false) => {
     if (force) setIsRefreshing(true);
@@ -134,6 +137,7 @@ export const WeatherPage: React.FC<WeatherPageProps> = ({ onBack }) => {
 
           <button
             type="button"
+            data-coachmark="weather-refresh-btn"
             onClick={handleManualRefresh}
             disabled={isLoading || isRefreshing}
             aria-label="Refresh weather data"
@@ -231,7 +235,7 @@ export const WeatherPage: React.FC<WeatherPageProps> = ({ onBack }) => {
         </div>
       ) : (
         /* Hero Temperature & Heat Index Inset Card */
-        <div className="p-5 rounded-3xl bg-[var(--card-bg)] border border-[var(--card-border)] space-y-4">
+        <div data-coachmark="weather-hero-card" className="p-5 rounded-3xl bg-[var(--card-bg)] border border-[var(--card-border)] space-y-4">
           <div className="flex items-center justify-between gap-4 flex-wrap">
             <div>
               <span className="text-[10px] font-bold tracking-wider uppercase text-[var(--text-secondary)]">

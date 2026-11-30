@@ -61,6 +61,7 @@ import { useProcessingOverlay } from '../../contexts/ProcessingOverlayContext';
 import { isAndroidNative, isStandalonePwa } from '../../utils/platform';
 import { UpNextClassCard } from './UpNextClassCard';
 import { PushReminderOptInCard } from '../pwa/PushReminderOptInCard';
+import { useScreenCoachMarks } from '../../contexts/CoachMarkContext';
 
 const PUSH_PROMPT_DISMISSED_UNTIL_KEY = 'skweladabaw_schedule_push_prompt_dismissed_until';
 const PUSH_PROMPT_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -198,6 +199,19 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ onOpenImport }
   useBackHandler(Boolean(conflictData), () => setConflictData(null), BackPriority.MODAL, 'sch_conflict_modal');
   useBackHandler(Boolean(editingSchedule), () => setEditingSchedule(null), BackPriority.MODAL, 'sch_edit_modal');
   useBackHandler(isModalOpen, () => setIsModalOpen(false), BackPriority.MODAL, 'sch_add_modal');
+
+  useScreenCoachMarks('schedule', {
+    enabled:
+      !isModalOpen &&
+      !isImportModalOpen &&
+      !isShareModalOpen &&
+      !isWidgetModalOpen &&
+      !isDeleteAllModalOpen &&
+      !conflictData &&
+      !scheduleToDelete &&
+      !editingSchedule,
+    delayMs: 520
+  });
 
   // Allowance Connection State
   const [connectAllowance, setConnectAllowance] = useState<boolean>(() => {
@@ -950,7 +964,7 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ onOpenImport }
       {/* Header & Inset Subtabs - Row 1 Only */}
       <div className="flex flex-wrap xs:flex-nowrap items-center justify-between gap-1.5 pb-2.5 border-b border-[var(--card-border)] relative">
         {/* iOS Segmented Subtabs */}
-        <div className="flex items-center gap-1 p-1 bg-[var(--nested-bg)] border border-[var(--card-border)] rounded-xl min-w-0 overflow-x-auto no-scrollbar max-w-full xs:max-w-[calc(100%-130px)] sm:max-w-none">
+        <div data-coachmark="schedule-subtabs" className="flex items-center gap-1 p-1 bg-[var(--nested-bg)] border border-[var(--card-border)] rounded-xl min-w-0 overflow-x-auto no-scrollbar max-w-full xs:max-w-[calc(100%-130px)] sm:max-w-none">
           <button
             type="button"
             onClick={() => {
@@ -1005,6 +1019,7 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ onOpenImport }
           {(activeSubTab === 'today' || activeSubTab === 'weekly') && (
             <button
               type="button"
+              data-coachmark="schedule-add-class"
               onClick={openAddModal}
               className="px-3 py-1.5 rounded-xl bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-xs font-bold flex items-center justify-center gap-1.5 pressable shadow-xs transition-all whitespace-nowrap"
               title="Add Course"
@@ -1018,6 +1033,7 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ onOpenImport }
           <div ref={moreMenuRef} className="relative">
             <button
               type="button"
+              data-coachmark="schedule-more-menu"
               onClick={() => setIsMoreMenuOpen(prev => !prev)}
               className={`p-1.5 rounded-xl border text-xs font-bold transition-all pressable ${
                 isMoreMenuOpen 
@@ -1157,7 +1173,7 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ onOpenImport }
           )}
 
           {/* Day Selector Inset Pills */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-1">
+          <div data-coachmark="schedule-day-pills" className="flex items-center gap-2 overflow-x-auto pb-1">
             {DAYS.map((day) => {
               const isSelected = selectedDay === day;
               const dayClassesCount = schedules.filter((s) => matchesDay(s.days, day)).length;

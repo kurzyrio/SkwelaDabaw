@@ -11,12 +11,14 @@ import {
   AlertOctagon,
   ArrowLeft
 } from 'lucide-react';
+import { useScreenCoachMarks } from '../../contexts/CoachMarkContext';
 
 export interface JeepSafetyHazardPageProps {
   onBack?: () => void;
 }
 
 export const JeepSafetyHazardPage: React.FC<JeepSafetyHazardPageProps> = ({ onBack }) => {
+  useScreenCoachMarks('jeep_safety');
   const HAZARD_ZONES = [
     {
       name: 'Buhangin Flyover',
@@ -88,7 +90,7 @@ export const JeepSafetyHazardPage: React.FC<JeepSafetyHazardPageProps> = ({ onBa
       </div>
 
       {/* Critical Safety Advisory Card */}
-      <div className="p-4 sm:p-5 rounded-3xl bg-rose-500/10 border-2 border-rose-500/30 shadow-md space-y-3">
+      <div data-coachmark="jeep-safety-directive" className="p-4 sm:p-5 rounded-3xl bg-rose-500/10 border-2 border-rose-500/30 shadow-md space-y-3">
         <div className="flex items-center gap-2 text-rose-500">
           <AlertOctagon className="w-5 h-5 shrink-0" />
           <h3 className="text-sm font-black uppercase tracking-wide">
@@ -101,7 +103,7 @@ export const JeepSafetyHazardPage: React.FC<JeepSafetyHazardPageProps> = ({ onBa
       </div>
 
       {/* Key Hazard Zones List */}
-      <div className="p-4 sm:p-5 rounded-3xl bg-[var(--card-bg)] border border-[var(--card-border)] shadow-md space-y-3">
+      <div data-coachmark="jeep-safety-hazards" className="p-4 sm:p-5 rounded-3xl bg-[var(--card-bg)] border border-[var(--card-border)] shadow-md space-y-3">
         <h3 className="text-sm font-bold text-[var(--text-primary)] flex items-center gap-1.5">
           <AlertTriangle className="w-4 h-4 text-amber-500" />
           <span>Major Flyover &amp; Bridge Hazard Zones</span>

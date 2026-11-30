@@ -28,6 +28,7 @@ import confetti from 'canvas-confetti';
 import { playEagleSound } from '../../utils/audio';
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { useProcessingOverlay } from '../../contexts/ProcessingOverlayContext';
+import { useScreenCoachMarks } from '../../contexts/CoachMarkContext';
 
 const FEEDBACK_API_URL = 'https://skweladabaw.kurzyrio.site/api/feedback.php';
 
@@ -93,6 +94,8 @@ export const StudentFeedbackPage: React.FC<StudentFeedbackPageProps> = ({
   const [isSubmitted, setIsSubmitted] = useState<boolean>(false);
   const [submittedType, setSubmittedType] = useState<'survey' | 'feedback'>('feedback');
   const [submitError, setSubmitError] = useState<string | null>(null);
+
+  useScreenCoachMarks('feedback', { enabled: viewMode === 'picker' && !isSubmitted });
 
   useBackHandler(
     isSubmitted || viewMode !== 'picker',
@@ -370,6 +373,7 @@ export const StudentFeedbackPage: React.FC<StudentFeedbackPageProps> = ({
           {/* Choice 1: Survey */}
           <button
             type="button"
+            data-coachmark="feedback-survey-card"
             onClick={() => {
               setSubmitError(null);
               setViewMode('survey');
@@ -401,6 +405,7 @@ export const StudentFeedbackPage: React.FC<StudentFeedbackPageProps> = ({
           {/* Choice 2: Feedback & Bug Report */}
           <button
             type="button"
+            data-coachmark="feedback-report-card"
             onClick={() => {
               setSubmitError(null);
               setViewMode('feedback');

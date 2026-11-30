@@ -23,6 +23,7 @@ import {
 import { EmergencyContact, DavaoSector } from '../../types';
 import { haversineDistance } from '../../utils/davaoTransitRouter';
 import { PageIntroGuide } from '../common/PageIntroGuide';
+import { useScreenCoachMarks } from '../../contexts/CoachMarkContext';
 
 type DirectoryTabMode = 'police' | 'hospital' | 'hotlines';
 type SectorFilter = 'all' | DavaoSector;
@@ -110,6 +111,7 @@ function DialablePhoneList({ numbers }: { numbers: Array<string | undefined> }) 
 }
 
 export const EmergencyDirectory: React.FC = () => {
+  useScreenCoachMarks('emergency');
   const [activeTabMode, setActiveTabMode] = useState<DirectoryTabMode>('police');
   const [activeSector, setActiveSector] = useState<SectorFilter>('all');
   const [activeHotlineFilter, setActiveHotlineFilter] = useState<HotlineFilter>('all');
@@ -298,6 +300,7 @@ export const EmergencyDirectory: React.FC = () => {
 
           <a
             href="tel:911"
+            data-coachmark="emergency-call-911"
             className="px-5 py-3 rounded-full text-xs font-bold bg-[#FF453A] text-white flex items-center justify-center gap-2 shrink-0 pressable shadow-sm"
           >
             <PhoneCall className="w-4 h-4" />
@@ -308,7 +311,7 @@ export const EmergencyDirectory: React.FC = () => {
         {/* GPS Location & Distress Action Grid */}
         <div className="pt-3 border-t border-[var(--card-border)] grid grid-cols-1 sm:grid-cols-2 gap-3">
           {/* GPS Coordinates Fetcher */}
-          <div className="p-4 rounded-2xl bg-[var(--nested-bg)] border border-[var(--nested-border)] space-y-2">
+          <div data-coachmark="emergency-gps-card" className="p-4 rounded-2xl bg-[var(--nested-bg)] border border-[var(--nested-border)] space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-[var(--text-primary)] flex items-center gap-1.5">
                 <Navigation className="w-3.5 h-3.5 text-[var(--text-primary)]" />
@@ -356,7 +359,7 @@ export const EmergencyDirectory: React.FC = () => {
           </div>
 
           {/* Safe Walk Timer */}
-          <div className="p-4 rounded-2xl bg-[var(--nested-bg)] border border-[var(--nested-border)] space-y-2">
+          <div data-coachmark="emergency-safe-walk" className="p-4 rounded-2xl bg-[var(--nested-bg)] border border-[var(--nested-border)] space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-[var(--text-primary)] flex items-center gap-1.5">
                 <Timer className="w-3.5 h-3.5 text-[var(--text-primary)]" />
@@ -390,7 +393,7 @@ export const EmergencyDirectory: React.FC = () => {
       </div>
 
       {/* TOP VIEW MODE SWITCHER (Police, Hospitals, Hotlines) */}
-      <div className="grid grid-cols-1 xs:grid-cols-3 gap-1.5 sm:gap-2 p-1.5 rounded-2xl bg-[var(--nested-bg)] border border-[var(--nested-border)]">
+      <div data-coachmark="emergency-tabs" className="grid grid-cols-1 xs:grid-cols-3 gap-1.5 sm:gap-2 p-1.5 rounded-2xl bg-[var(--nested-bg)] border border-[var(--nested-border)]">
         <button
           type="button"
           onClick={() => setActiveTabMode('police')}

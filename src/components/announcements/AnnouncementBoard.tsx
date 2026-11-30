@@ -26,6 +26,7 @@ import { fetchAllAnnouncements } from '../../services/announcementService';
 import { queueCloudSync } from '../../services/cloudSyncService';
 import { readScopedJson, writeScopedJson, recordBookmarkDeletion } from '../../services/userScope';
 import { useBackHandler, BackPriority } from '../../hooks/useBackHandler';
+import { useScreenCoachMarks } from '../../contexts/CoachMarkContext';
 
 interface AnnouncementBoardProps {
   userSession?: StudentAuthSession;
@@ -55,6 +56,8 @@ export const AnnouncementBoard: React.FC<AnnouncementBoardProps> = ({
     BackPriority.MODAL,
     'announcement_image_lightbox'
   );
+
+  useScreenCoachMarks('announcements', { enabled: !viewingImage });
 
   const userCampus = DAVAO_CAMPUSES.find((c) => c.id === userSession?.campusId);
 
@@ -157,7 +160,7 @@ export const AnnouncementBoard: React.FC<AnnouncementBoardProps> = ({
 
       {/* Search & Filter Bar */}
       <div className="space-y-2.5">
-        <div className="relative">
+        <div data-coachmark="announcements-search" className="relative">
           <Search className="w-4 h-4 text-[var(--text-secondary)] absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
@@ -169,7 +172,7 @@ export const AnnouncementBoard: React.FC<AnnouncementBoardProps> = ({
         </div>
 
         {/* Categories Pill Bar */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+        <div data-coachmark="announcements-categories" className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
           {[
             { id: 'all', label: 'All Bulletins' },
             { id: 'my_campus', label: userCampus ? userCampus.shortName : 'My Campus' },

@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { NavigationTab } from './Navbar';
 import { useAppLanguage, t } from '../../services/languageService';
+import { useScreenCoachMarks } from '../../contexts/CoachMarkContext';
 
 interface StudentHubPageProps {
   onSelectTool: (tab: NavigationTab) => void;
@@ -44,6 +45,7 @@ export const StudentHubPage: React.FC<StudentHubPageProps> = ({
   onOpenFeedback
 }) => {
   const { language } = useAppLanguage();
+  useScreenCoachMarks('tools');
 
   const groups: HubGroup[] = [
     {
@@ -184,8 +186,10 @@ export const StudentHubPage: React.FC<StudentHubPageProps> = ({
 
       {/* Grouped Categorized Grid */}
       <div className="space-y-4">
-        {groups.map((group) => (
-          <div key={group.groupKey} className="space-y-2">
+        {groups.map((group) => {
+          const groupCoachId = `hub-group-${group.groupKey.replace('hub.group.', '')}`;
+          return (
+          <div key={group.groupKey} data-coachmark={groupCoachId} className="space-y-2">
             <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] px-1">
               {t(group.groupKey, language)}
             </h3>
@@ -227,7 +231,8 @@ export const StudentHubPage: React.FC<StudentHubPageProps> = ({
               })}
             </div>
           </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

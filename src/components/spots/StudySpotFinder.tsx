@@ -11,8 +11,10 @@ import {
 } from 'lucide-react';
 import { STUDY_SPOTS } from '../../data/studySpots';
 import { PageIntroGuide } from '../common/PageIntroGuide';
+import { useScreenCoachMarks } from '../../contexts/CoachMarkContext';
 
 export const StudySpotFinder: React.FC = () => {
+  useScreenCoachMarks('spots');
   const [selectedArea, setSelectedArea] = useState<string>('All');
   const [onlyWifi, setOnlyWifi] = useState<boolean>(false);
   const [onlyOutlets, setOnlyOutlets] = useState<boolean>(false);
@@ -105,7 +107,7 @@ export const StudySpotFinder: React.FC = () => {
       {/* Search & Area Filter Bar */}
       <div className="space-y-2.5">
         {/* Search Input */}
-        <div className="relative">
+        <div data-coachmark="spots-search" className="relative">
           <Search className="w-4 h-4 text-[var(--text-secondary)] absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
@@ -117,7 +119,7 @@ export const StudySpotFinder: React.FC = () => {
         </div>
 
         {/* Area Pills */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+        <div data-coachmark="spots-areas" className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
           {AREAS.map((area) => (
             <button
               key={area}
@@ -134,7 +136,7 @@ export const StudySpotFinder: React.FC = () => {
         </div>
 
         {/* Feature Toggles */}
-        <div className="flex items-center gap-2 flex-wrap text-xs">
+        <div data-coachmark="spots-amenities" className="flex items-center gap-2 flex-wrap text-xs">
           <button
             onClick={() => setOnlyWifi(!onlyWifi)}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold border transition-all pressable ${

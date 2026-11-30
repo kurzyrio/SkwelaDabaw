@@ -211,6 +211,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           {/* Center Elevated Floating Hub Action Button */}
           <div className="relative -top-5 flex flex-col items-center shrink-0 px-2">
             <button
+              data-coachmark="nav-hub-mobile"
               onClick={() => handleSelectTab('tools')}
               onContextMenu={(e) => {
                 e.preventDefault();
@@ -346,6 +347,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             return (
               <button
                 key={tab.id}
+                data-coachmark={tab.id === 'tools' ? 'nav-hub-desktop' : undefined}
                 onClick={() => handleSelectTab(tab.id)}
                 className={`relative flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs transition-all duration-150 cursor-pointer pressable ${
                   isActive

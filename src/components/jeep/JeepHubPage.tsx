@@ -12,6 +12,7 @@ import {
   HelpCircle,
   Navigation
 } from 'lucide-react';
+import { useScreenCoachMarks } from '../../contexts/CoachMarkContext';
 
 export interface JeepHubPageProps {
   onOpenMap: () => void;
@@ -47,6 +48,8 @@ export const JeepHubPage: React.FC<JeepHubPageProps> = ({
   onOpenSafety,
   onOpenGuide
 }) => {
+  useScreenCoachMarks('jeep_hub');
+
   const groups: HubGroup[] = [
     {
       groupKey: 'network',
@@ -137,6 +140,7 @@ export const JeepHubPage: React.FC<JeepHubPageProps> = ({
 
       {/* Hero Interactive Map Launch Card */}
       <div 
+        data-coachmark="jeep-hub-map-card"
         onClick={onOpenMap}
         className="p-4 sm:p-5 rounded-3xl bg-[var(--card-bg)] border border-[var(--card-border)] hover:border-[var(--accent-color)]/60 transition-all cursor-pointer shadow-sm pressable group relative overflow-hidden"
       >
@@ -169,7 +173,7 @@ export const JeepHubPage: React.FC<JeepHubPageProps> = ({
       {/* Categorized Action Grid */}
       <div className="space-y-4">
         {groups.map((group) => (
-          <div key={group.groupKey} className="space-y-2">
+          <div key={group.groupKey} data-coachmark={`jeep-hub-group-${group.groupKey}`} className="space-y-2">
             <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] px-1">
               {group.title}
             </h3>

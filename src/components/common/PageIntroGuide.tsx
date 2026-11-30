@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { createPortal } from 'react-dom';
 import { Compass, X, ArrowRight, Lightbulb, HelpCircle } from 'lucide-react';
 import { useBackHandler, BackPriority } from '../../hooks/useBackHandler';
@@ -23,27 +23,14 @@ export const PageIntroGuide: React.FC<PageIntroGuideProps> = ({
   onCloseControlled
 }) => {
   const storageKey = `skweladabaw_intro_seen_${pageKey}`;
-  const [internalOpen, setInternalOpen] = useState<boolean>(false);
-
-  useEffect(() => {
-    if (isOpenControlled !== undefined) return;
-    const hasSeen = localStorage.getItem(storageKey);
-    if (!hasSeen) {
-      const timer = setTimeout(() => {
-        setInternalOpen(true);
-      }, 350);
-      return () => clearTimeout(timer);
-    }
-  }, [storageKey, isOpenControlled]);
-
-  const isVisible = isOpenControlled !== undefined ? isOpenControlled : internalOpen;
+  // Auto-popup disabled in favor of the interactive Spotlight Coach Marks system;
+  // PageIntroGuide remains available strictly when explicitly controlled via `isOpenControlled`.
+  const isVisible = isOpenControlled === true;
 
   const handleDismiss = () => {
     localStorage.setItem(storageKey, 'true');
     if (onCloseControlled) {
       onCloseControlled();
-    } else {
-      setInternalOpen(false);
     }
   };
 

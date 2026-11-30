@@ -17,10 +17,34 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_DATA: ChangelogRelease[] = [
   {
+    version: '1.14.0.0',
+    releaseDate: 'November 30, 2026',
+    title: 'Interactive Spotlight Guides Across Every Screen',
+    isLatest: true,
+    tagline: 'Introduces first-time interactive Coach Marks spotlights across every tab, transit tool, and student utility.',
+    highlights: [
+      'Interactive spotlight walkthroughs highlight key buttons and features on first visit',
+      'Smart version tracking triggers only on new installs or when future updates add new features',
+      'Replay App Tutorials option in Settings lets you revisit any walkthrough anytime'
+    ],
+    items: [
+      {
+        type: 'feature',
+        title: 'Interactive Spotlight Coach Marks',
+        description: 'Added dimmed spotlight cutouts with step-by-step cards, Next/Done, Skip, and Skip All controls across every screen and transit subpage.'
+      },
+      {
+        type: 'feature',
+        title: 'Replay App Tutorials in Settings',
+        description: 'Added a quick Replay App Tutorials control in Settings so students can reset and revisit screen walkthroughs whenever needed.'
+      }
+    ]
+  },
+  {
     version: '1.13.1.0',
     releaseDate: 'November 30, 2026',
     title: 'Unified Responsive Web PWA & Multi-Device Theme Sync',
-    isLatest: true,
+    isLatest: false,
     tagline: 'Delivers consistent custom theme framing and onboarding across Android phones, tablets, and the live Web PWA.',
     highlights: [
       'Custom theme backgrounds stay full-width on Web & tablets while aligning to mobile focal points on phones',

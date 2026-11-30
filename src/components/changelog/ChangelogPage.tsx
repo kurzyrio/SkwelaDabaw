@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { CHANGELOG_DATA, ChangelogRelease } from '../../data/changelogData';
 import { getCachedChangelogs, subscribeLiveChangelogs } from '../../services/changelogService';
+import { useScreenCoachMarks } from '../../contexts/CoachMarkContext';
 
 interface ChangelogPageProps {
   onBack: () => void;
@@ -16,6 +17,7 @@ interface ChangelogPageProps {
 }
 
 export const ChangelogPage: React.FC<ChangelogPageProps> = ({ onBack, onOpenAbout }) => {
+  useScreenCoachMarks('changelog');
   const [releases, setReleases] = useState<ChangelogRelease[]>(() => getCachedChangelogs());
   const [searchQuery, setSearchQuery] = useState<string>('');
 
@@ -96,7 +98,7 @@ export const ChangelogPage: React.FC<ChangelogPageProps> = ({ onBack, onOpenAbou
       {/* Main Content */}
       <main className="flex-1 max-w-3xl w-full mx-auto p-4 sm:p-6 space-y-4">
         {/* Latest Version Inset Banner */}
-        <div className="p-6 rounded-3xl bg-[var(--card-bg)] border border-[var(--card-border)] space-y-3">
+        <div data-coachmark="changelog-latest-banner" className="p-6 rounded-3xl bg-[var(--card-bg)] border border-[var(--card-border)] space-y-3">
           <div className="flex items-center justify-between gap-2">
             <span className="px-3 py-1 rounded-full text-xs font-bold bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] uppercase tracking-wider flex items-center gap-1.5 shadow-xs">
               <Tag className="w-3.5 h-3.5" />
@@ -146,7 +148,7 @@ export const ChangelogPage: React.FC<ChangelogPageProps> = ({ onBack, onOpenAbou
         </div>
 
         {/* Search Bar */}
-        <div className="relative">
+        <div data-coachmark="changelog-search-input" className="relative">
           <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--text-secondary)]" />
           <input
             type="text"

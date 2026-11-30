@@ -33,6 +33,20 @@ export interface WidgetBridgePluginType {
     connectionType: 'wifi' | 'cellular' | 'ethernet' | 'none' | 'unknown';
     error?: string;
   }>;
+  getCoachMarkPrefs?(): Promise<{
+    success: boolean;
+    versionCode?: number;
+    entries?: Record<string, string>;
+    error?: string;
+  }>;
+  setCoachMarkPrefs?(options: { entries: Record<string, string> }): Promise<{
+    success: boolean;
+    error?: string;
+  }>;
+  clearCoachMarkPrefs?(options?: { prefix?: string }): Promise<{
+    success: boolean;
+    error?: string;
+  }>;
 }
 
 export const WidgetBridge = registerPlugin<WidgetBridgePluginType>('WidgetBridge');

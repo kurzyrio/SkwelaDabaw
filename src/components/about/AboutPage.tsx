@@ -22,6 +22,7 @@ import {
 import { CURRENT_APP_VERSION } from '../../services/updateService';
 import { LegalModal } from '../common/LegalModal';
 import { useBackHandler, BackPriority } from '../../hooks/useBackHandler';
+import { useScreenCoachMarks } from '../../contexts/CoachMarkContext';
 
 interface AboutPageProps {
   onBack: () => void;
@@ -37,6 +38,8 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onBack, onOpenChangelog })
 
   // Return to About Hub on Android back press when in a sub-view
   useBackHandler(currentView !== 'hub', () => setCurrentView('hub'), BackPriority.SUBVIEW, 'about_subview');
+
+  useScreenCoachMarks('about', { enabled: currentView === 'hub' && !isLegalModalOpen });
 
   const hubItems = [
     {
@@ -105,6 +108,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onBack, onOpenChangelog })
 
           {currentView === 'hub' && onOpenChangelog && (
             <button
+              data-coachmark="about-whats-new-btn"
               onClick={onOpenChangelog}
               className="px-3.5 py-1.5 rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] font-bold text-xs hover:opacity-90 transition-all pressable flex items-center gap-1.5 shadow-sm cursor-pointer"
             >
@@ -149,7 +153,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onBack, onOpenChangelog })
                 Explore Information
               </p>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div data-coachmark="about-hub-grid" className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {hubItems.map((item) => {
                   const Icon = item.icon;
                   return (
