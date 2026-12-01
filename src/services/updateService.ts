@@ -6,8 +6,8 @@
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { notifyAppUpdateAvailable } from './notificationService';
 
-export const CURRENT_APP_VERSION = "1.14.0.0";
-export const CURRENT_VERSION_CODE = 163;
+export const CURRENT_APP_VERSION = "1.14.1.0";
+export const CURRENT_VERSION_CODE = 164;
 
 export const GOOGLE_PLAY_PACKAGE_NAME = 'com.kurzyrio.skweladabaw.app';
 export const GOOGLE_PLAY_STORE_URL = `https://play.google.com/store/apps/details?id=${GOOGLE_PLAY_PACKAGE_NAME}`;
@@ -154,7 +154,7 @@ export async function checkForAppUpdate(): Promise<UpdateCheckResult> {
     const isForceUpdate = hasUpdate && !isExplicitlyOptional && (isExplicitlyRequired || Boolean(manifest.forceUpdate) || isMinSupportedHigher);
     const isOptional = hasUpdate && !isForceUpdate;
 
-    if (hasUpdate && manifest.version) {
+    if (hasUpdate && manifest.version && Capacitor.isNativePlatform()) {
       const releaseSummary = Array.isArray(manifest.releaseNotes)
         ? manifest.releaseNotes.filter(Boolean).join(' • ')
         : manifest.releaseNotes;

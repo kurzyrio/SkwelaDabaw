@@ -109,18 +109,27 @@ export const BudgetTracker: React.FC = () => {
     const finalAmount = Number(amountInput) || amount;
     if (!finalAmount || finalAmount <= 0) return;
 
-    const now = new Date().toISOString();
-    await db.expenses.add({
-      uuid: generateSyncUUID('exp'),
-      date: todayStr,
-      category,
-      amount: finalAmount,
-      note: note.trim() || getDefaultNote(category),
-      createdAt: now,
-      updatedAt: now,
-      syncStatus: 'pending'
-    });
-    queueCloudSync();
+    await withProcessing(
+      {
+        message: 'Saving Expense • Please wait',
+        submessage: 'Recording baon entry and syncing',
+        minVisibleMs: 220
+      },
+      async () => {
+        const now = new Date().toISOString();
+        await db.expenses.add({
+          uuid: generateSyncUUID('exp'),
+          date: todayStr,
+          category,
+          amount: finalAmount,
+          note: note.trim() || getDefaultNote(category),
+          createdAt: now,
+          updatedAt: now,
+          syncStatus: 'pending'
+        });
+        queueCloudSync();
+      }
+    );
 
     setNote('');
     setAmount(21);

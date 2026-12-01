@@ -1,4 +1,5 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { 
   ArrowLeft,
   QrCode, 
@@ -44,7 +45,7 @@ import {
 } from '../../services/aiScheduleScanner';
 import { backupSchedulesToCloud } from '../../services/userService';
 import { getSavedSession } from '../../services/authService';
-import { clearSyncDeletion, generateSyncUUID, scopedKey } from '../../services/userScope';
+import { clearSyncDeletion, generateSyncUUID, recordSyncDeletion, scopedKey } from '../../services/userScope';
 import { playEagleSound } from '../../utils/audio';
 import confetti from 'canvas-confetti';
 import {
@@ -57,13 +58,19 @@ import { decodeScheduleFromQrPayload, fetchScheduleByCloudCode } from '../../ser
 import { 
   scheduleAllClassSchedulesReminders, 
   scheduleCommuteAndEasterNotifications,
-  refreshUnremovableClassNotification 
+  refreshUnremovableClassNotification,
+  cancelScheduleReminder
 } from '../../services/notificationService';
 import { syncScheduleToWidgets } from '../../services/widgetService';
 import { useBackHandler } from '../../hooks/useBackHandler';
 import { BackPriority } from '../../services/navigationManager';
 import { useProcessingOverlay } from '../../contexts/ProcessingOverlayContext';
 import { useScreenCoachMarks } from '../../contexts/CoachMarkContext';
+import {
+  detectImportBatchIssues,
+  ImportBatchValidationResult
+} from '../../utils/scheduleConflictUtils';
+import { ScheduleConflictModal } from './ScheduleConflictModal';
 
 export interface ScheduleImportPageProps {
   onBack: () => void;
@@ -113,6 +120,15 @@ export const ScheduleImportPage: React.FC<ScheduleImportPageProps> = ({
   const [parsedSchedules, setParsedSchedules] = useState<ClassSchedule[]>([]);
   const [selectedIndices, setSelectedIndices] = useState<Set<number>>(new Set());
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const existingSchedules = useLiveQuery(() => db.schedules.toArray(), []) || [];
+  const previewBatchValidation = useMemo(
+    () => detectImportBatchIssues(parsedSchedules, existingSchedules),
+    [parsedSchedules, existingSchedules]
+  );
+  const [pendingImportConflict, setPendingImportConflict] = useState<{
+    selectedItems: ClassSchedule[];
+    validation: ImportBatchValidationResult;
+  } | null>(null);
 
   useScreenCoachMarks('import_schedule', { enabled: !isProcessing && parsedSchedules.length === 0 });
 
@@ -416,7 +432,14 @@ export const ScheduleImportPage: React.FC<ScheduleImportPageProps> = ({
     stopQrCamera();
 
     try {
-      const decodedText = await decodeQrFromImageFile(file);
+      const decodedText = await withProcessing(
+        {
+          message: 'Scanning QR Image • Please wait',
+          submessage: 'Decoding schedule code from photo',
+          minVisibleMs: 200
+        },
+        () => decodeQrFromImageFile(file)
+      );
       handleProcessDecodedString(decodedText);
     } catch (err: any) {
       console.warn('QR file scan error:', err);
@@ -631,13 +654,16 @@ export const ScheduleImportPage: React.FC<ScheduleImportPageProps> = ({
   };
 
   // Confirmation & Save
-  const handleConfirmImport = async () => {
+  const commitImportItems = async (itemsToSave: ClassSchedule[], replaceExistingIds?: number[]) => {
     if (isImportingRef.current || hasImportedRef.current || isSaving) return;
-    const selectedItems = parsedSchedules.filter((_, i) => selectedIndices.has(i));
-    if (selectedItems.length === 0) return;
+    if (itemsToSave.length === 0) {
+      setPendingImportConflict(null);
+      return;
+    }
 
     isImportingRef.current = true;
     setIsSaving(true);
+    setPendingImportConflict(null);
     setErrorMessage(null);
 
     try {
@@ -645,7 +671,7 @@ export const ScheduleImportPage: React.FC<ScheduleImportPageProps> = ({
       const targetUid = currentSession.uid && currentSession.isLoggedIn ? currentSession.uid : undefined;
       const nowIso = new Date().toISOString();
       const defaultReminder = Number(localStorage.getItem('skweladabaw_reminder_timing')) || 10;
-      const cleanItems = selectedItems.map((item) => {
+      const cleanItems = itemsToSave.map((item) => {
         const { id, ...clean } = item;
         const itemUuid = clean.uuid || generateSyncUUID('sched');
         clearSyncDeletion('schedules', itemUuid, targetUid);
@@ -672,6 +698,22 @@ export const ScheduleImportPage: React.FC<ScheduleImportPageProps> = ({
         async () => {
           localStorage.removeItem(scopedKey('skweladabaw_explicit_empty_schedules', targetUid));
           localStorage.removeItem('skweladabaw_explicit_empty_schedules');
+
+          if (replaceExistingIds && replaceExistingIds.length > 0) {
+            for (const rid of replaceExistingIds) {
+              const existingRec = await db.schedules.get(rid).catch(() => undefined);
+              if (existingRec?.uuid) {
+                recordSyncDeletion(
+                  'schedules',
+                  existingRec.uuid,
+                  targetUid,
+                  existingRec.updatedAt || existingRec.createdAt
+                );
+              }
+              await db.schedules.delete(rid);
+              cancelScheduleReminder(rid).catch(() => {});
+            }
+          }
 
           // Atomic bulk addition (single-transaction write)
           await db.schedules.bulkAdd(cleanItems as any);
@@ -733,6 +775,21 @@ export const ScheduleImportPage: React.FC<ScheduleImportPageProps> = ({
         }
       }
     }
+  };
+
+  const handleConfirmImport = async () => {
+    if (isImportingRef.current || hasImportedRef.current || isSaving) return;
+    const selectedItems = parsedSchedules.filter((_, i) => selectedIndices.has(i));
+    if (selectedItems.length === 0) return;
+
+    const validation = detectImportBatchIssues(selectedItems, existingSchedules);
+    if (validation.hasIssues) {
+      setPendingImportConflict({ selectedItems, validation });
+      playEagleSound('alert');
+      return;
+    }
+
+    await commitImportItems(selectedItems);
   };
 
   return (
@@ -851,6 +908,8 @@ export const ScheduleImportPage: React.FC<ScheduleImportPageProps> = ({
             <div className="space-y-2.5">
               {parsedSchedules.map((sched, idx) => {
                 const isSelected = selectedIndices.has(idx);
+                const analysis = previewBatchValidation.items[idx];
+                const issueStatus = analysis?.status || 'clean';
                 return (
                   <div
                     key={idx}
@@ -866,7 +925,11 @@ export const ScheduleImportPage: React.FC<ScheduleImportPageProps> = ({
                     }}
                     className={`p-3.5 sm:p-4 rounded-2xl border transition-all cursor-pointer flex items-center justify-between gap-3 ${
                       isSelected
-                        ? 'bg-[var(--card-bg)] border-emerald-500/50 shadow-xs'
+                        ? issueStatus === 'duplicate'
+                          ? 'bg-[var(--card-bg)] border-rose-500/45 shadow-xs'
+                          : issueStatus === 'conflict'
+                            ? 'bg-[var(--card-bg)] border-amber-500/45 shadow-xs'
+                            : 'bg-[var(--card-bg)] border-emerald-500/50 shadow-xs'
                         : 'bg-[var(--nested-bg)] border-[var(--card-border)] opacity-60'
                     }`}
                   >
@@ -893,6 +956,16 @@ export const ScheduleImportPage: React.FC<ScheduleImportPageProps> = ({
                           <span className="text-[10px] px-2 py-0.5 rounded-md bg-[var(--nested-bg)] border border-[var(--card-border)] text-[var(--text-secondary)] font-medium">
                             {sched.units || 3} units
                           </span>
+                          {issueStatus === 'duplicate' && (
+                            <span className="text-[10px] px-2 py-0.5 rounded-md bg-rose-500/15 border border-rose-500/25 text-rose-500 font-bold uppercase">
+                              Duplicate
+                            </span>
+                          )}
+                          {issueStatus === 'conflict' && (
+                            <span className="text-[10px] px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/25 text-amber-500 font-bold uppercase">
+                              Conflict
+                            </span>
+                          )}
                         </div>
                         <h4 className="text-xs font-bold text-[var(--text-primary)] truncate">
                           {sched.subjectName}
@@ -1513,6 +1586,31 @@ export const ScheduleImportPage: React.FC<ScheduleImportPageProps> = ({
           </div>
         )}
       </main>
+
+      <ScheduleConflictModal
+        mode="import"
+        isOpen={Boolean(pendingImportConflict)}
+        validation={pendingImportConflict?.validation || null}
+        onCancel={() => setPendingImportConflict(null)}
+        onSkipConflicts={() => {
+          if (!pendingImportConflict) return;
+          const cleanOnly = pendingImportConflict.validation.cleanIndices
+            .map((i) => pendingImportConflict.selectedItems[i])
+            .filter(Boolean);
+          commitImportItems(cleanOnly);
+        }}
+        onReplaceExisting={() => {
+          if (!pendingImportConflict) return;
+          commitImportItems(
+            pendingImportConflict.selectedItems,
+            pendingImportConflict.validation.conflictingExistingIds
+          );
+        }}
+        onImportAll={() => {
+          if (!pendingImportConflict) return;
+          commitImportItems(pendingImportConflict.selectedItems);
+        }}
+      />
     </div>
   );
 };

@@ -26,12 +26,14 @@ import {
 } from '../../services/weatherService';
 import { playEagleSound } from '../../utils/audio';
 import { useScreenCoachMarks } from '../../contexts/CoachMarkContext';
+import { useProcessingOverlay } from '../../contexts/ProcessingOverlayContext';
 
 interface WeatherPageProps {
   onBack?: () => void;
 }
 
 export const WeatherPage: React.FC<WeatherPageProps> = ({ onBack }) => {
+  const { withProcessing } = useProcessingOverlay();
   const [weather, setWeather] = useState<WeatherData | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
@@ -45,7 +47,16 @@ export const WeatherPage: React.FC<WeatherPageProps> = ({ onBack }) => {
     setLoadError(null);
 
     try {
-      const data = await fetchDavaoWeather(force);
+      const data = force
+        ? await withProcessing(
+            {
+              message: 'Refreshing Davao Weather',
+              submessage: 'Fetching latest temperature and heat index',
+              minVisibleMs: 250
+            },
+            () => fetchDavaoWeather(true)
+          )
+        : await fetchDavaoWeather(false);
       if (data) {
         setWeather(data);
       } else {

@@ -151,8 +151,10 @@ export const Navbar: React.FC<NavbarProps> = ({
     { id: 'tasks' as TabType, label: 'Tasks', icon: CheckSquare },
     { id: 'tools' as TabType, label: 'Student Hub', icon: LayoutGrid },
     { id: 'community' as TabType, label: 'Community', icon: MessageSquarePlus },
+    { id: 'announcements' as TabType, label: 'Bulletins', icon: Bell, badge: unreadAnnouncementsCount },
     { id: 'chat' as TabType, label: 'Chat', icon: MessageSquare },
     { id: 'jeep' as TabType, label: 'Jeep Routes', icon: Compass },
+    { id: 'settings' as TabType, label: 'Settings', icon: Settings },
   ];
 
   const handleSelectTab = (tabId: TabType) => {
@@ -225,9 +227,15 @@ export const Navbar: React.FC<NavbarProps> = ({
             >
               <LayoutGrid className="w-5 h-5" />
             </button>
-            <span className={`text-[10px] tracking-tight mt-0.5 ${isHubActive ? 'font-bold text-[var(--nav-active-color,#8B5CF6)]' : 'font-medium text-[var(--text-secondary)]'}`}>
-              Hub
-            </span>
+            <button
+              type="button"
+              onClick={() => setIsMoreOpen(true)}
+              aria-label="Open Student Hub Quick Menu"
+              className={`inline-flex items-center gap-0.5 text-[10px] tracking-tight mt-0.5 cursor-pointer ${isHubActive ? 'font-bold text-[var(--nav-active-color,#8B5CF6)]' : 'font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]'}`}
+            >
+              <span>Hub</span>
+              <span className="text-[8px] leading-none opacity-75">▾</span>
+            </button>
             {isHubActive && (
               <span className="w-1.5 h-1.5 rounded-full bg-[var(--nav-active-color,#8B5CF6)] mt-0.5 transition-all" />
             )}
@@ -340,22 +348,29 @@ export const Navbar: React.FC<NavbarProps> = ({
 
       {/* Tablet & Desktop iOS Segmented Navigation Pill Dock */}
       <div className="hidden md:flex items-center justify-center w-full py-2.5">
-        <div className="inline-flex items-center gap-1.5 p-1.5 rounded-full bg-[var(--card-bg)]/90 backdrop-blur-xl border border-[var(--card-border)] shadow-md transition-colors max-w-2xl">
+        <div className="inline-flex items-center gap-1 p-1.5 rounded-full bg-[var(--card-bg)]/90 backdrop-blur-xl border border-[var(--card-border)] shadow-md transition-colors max-w-4xl overflow-x-auto scrollbar-none">
           {primaryDesktopTabs.map((tab) => {
             const Icon = tab.icon;
-            const isActive = activeTab === tab.id || (tab.id === 'tools' && isMoreTabActive);
+            const isActive = activeTab === tab.id || (tab.id === 'tools' && isMoreTabActive && !primaryDesktopTabs.some(p => p.id === activeTab));
             return (
               <button
                 key={tab.id}
                 data-coachmark={tab.id === 'tools' ? 'nav-hub-desktop' : undefined}
                 onClick={() => handleSelectTab(tab.id)}
-                className={`relative flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs transition-all duration-150 cursor-pointer pressable ${
+                className={`relative flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs whitespace-nowrap transition-all duration-150 cursor-pointer pressable ${
                   isActive
                     ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] font-bold shadow-xs'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--nested-bg)] font-medium'
                 }`}
               >
-                <Icon className="w-4 h-4 shrink-0" />
+                <div className="relative flex items-center">
+                  <Icon className="w-4 h-4 shrink-0" />
+                  {'badge' in tab && tab.badge && tab.badge > 0 ? (
+                    <span className="ml-1 px-1 min-w-[14px] h-[14px] rounded-full bg-[#FF453A] text-white text-[9px] font-bold flex items-center justify-center leading-none">
+                      {tab.badge}
+                    </span>
+                  ) : null}
+                </div>
                 <span className="tracking-tight">{tab.label}</span>
               </button>
             );

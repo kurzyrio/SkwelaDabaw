@@ -202,13 +202,22 @@ export const ScheduleShareModal: React.FC<ScheduleShareModalProps> = ({
 
   const handleShareSystem = async () => {
     if (!canvasRef.current) return;
+    const canvas = canvasRef.current;
     const fileName = `SkwelaDabaw_Timetable_${studentName.replace(/\s+/g, '_')}.png`;
-    const res = await shareCanvasImage(
-      canvasRef.current,
-      fileName,
-      'SkwelaDabaw Student Timetable',
-      `${studentName} timetable for ${campusName} • ${schedules.length} enrolled subjects.`,
-      preparedGraphicFileRef.current
+    const res = await withProcessing(
+      {
+        message: 'Preparing Timetable Card',
+        submessage: 'Opening share sheet',
+        minVisibleMs: 180
+      },
+      () =>
+        shareCanvasImage(
+          canvas,
+          fileName,
+          'SkwelaDabaw Student Timetable',
+          `${studentName} timetable for ${campusName} • ${schedules.length} enrolled subjects.`,
+          preparedGraphicFileRef.current
+        )
     );
 
     if (res.success) {
@@ -224,11 +233,19 @@ export const ScheduleShareModal: React.FC<ScheduleShareModalProps> = ({
   const handleExportJsonFile = async () => {
     const cleanName = studentName.replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'Student';
     const fileName = `SkwelaDabaw_Schedule_${cleanName}.json`;
-    const res = await shareJsonFile(
-      schedules,
-      fileName,
-      `${studentName}'s Class Timetable`,
-      `SkwelaDabaw timetable JSON (${schedules.length} subjects)`
+    const res = await withProcessing(
+      {
+        message: 'Exporting Schedule Backup',
+        submessage: 'Preparing timetable JSON file',
+        minVisibleMs: 180
+      },
+      () =>
+        shareJsonFile(
+          schedules,
+          fileName,
+          `${studentName}'s Class Timetable`,
+          `SkwelaDabaw timetable JSON (${schedules.length} subjects)`
+        )
     );
     if (res.success) {
       confetti({ particleCount: 35, spread: 45 });
@@ -244,7 +261,14 @@ export const ScheduleShareModal: React.FC<ScheduleShareModalProps> = ({
     if (!canvasRef.current) return;
     const url = canvasRef.current.toDataURL('image/png');
     const fileName = `SkwelaDabaw_Timetable_${studentName.replace(/\s+/g, '_')}.png`;
-    const res = await saveWallpaperToDevice(url, fileName);
+    const res = await withProcessing(
+      {
+        message: 'Saving Timetable Image',
+        submessage: 'Writing PNG card to device storage',
+        minVisibleMs: 220
+      },
+      () => saveWallpaperToDevice(url, fileName)
+    );
     confetti({ particleCount: 50, spread: 60 });
     setShareFeedback(res.message || 'Image saved successfully');
     setTimeout(() => setShareFeedback(null), 3000);
@@ -261,7 +285,14 @@ export const ScheduleShareModal: React.FC<ScheduleShareModalProps> = ({
     if (!qrCanvasRef.current) return;
     const url = qrCanvasRef.current.toDataURL('image/png');
     const fileName = `SkwelaDabaw_QR_${studentName.replace(/\s+/g, '_')}.png`;
-    const res = await saveWallpaperToDevice(url, fileName);
+    const res = await withProcessing(
+      {
+        message: 'Saving QR Code Image',
+        submessage: 'Writing timetable QR to device storage',
+        minVisibleMs: 220
+      },
+      () => saveWallpaperToDevice(url, fileName)
+    );
     confetti({ particleCount: 40, spread: 50 });
     setShareFeedback(res.message || 'QR code image saved successfully');
     setTimeout(() => setShareFeedback(null), 3000);

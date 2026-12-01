@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { getPublicUserProfile, UserAccountRecord } from '../../services/userService';
 import { DAVAO_CAMPUSES } from '../../data/davaoCampuses';
+import { formatServerDate } from '../../utils/dateUtils';
 import { CachedAvatar } from './CachedAvatar';
 
 export interface UserProfileModalProps {
@@ -99,7 +100,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
 
   // Format joined date
   const joinedDate = profile?.createdAt 
-    ? new Date(profile.createdAt).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
+    ? formatServerDate(profile.createdAt, { month: 'short', year: 'numeric' }, '') || null
     : null;
 
   const handleCopyUsername = () => {

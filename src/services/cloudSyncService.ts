@@ -15,6 +15,7 @@ import { App as CapApp } from '@capacitor/app';
 import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
 import {
   scheduleAllClassSchedulesReminders,
+  scheduleAllDayReminders,
   refreshUnremovableClassNotification,
   scheduleCommuteAndEasterNotifications
 } from './notificationService';
@@ -952,6 +953,7 @@ export async function restoreUserData(
 
       syncTasksToWidgets(txResult.activeTasks);
       syncRoutinesToWidgets(txResult.finalRoutines);
+      scheduleAllDayReminders(txResult.finalRoutines).catch(() => {});
 
       // 6. Restore Saved Transit Routes into UID-scoped localStorage
       if (Array.isArray(responseData.savedTransit)) {

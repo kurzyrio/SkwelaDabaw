@@ -25,14 +25,26 @@ interface CutoutRect {
 interface ViewportBox {
   w: number;
   h: number;
+  visibleW: number;
+  visibleH: number;
+  offsetTop: number;
+  offsetLeft: number;
 }
 
 function getViewportSize(): ViewportBox {
-  if (typeof window === 'undefined') return { w: 390, h: 844 };
+  if (typeof window === 'undefined') {
+    return { w: 390, h: 844, visibleW: 390, visibleH: 844, offsetTop: 0, offsetLeft: 0 };
+  }
+  const layoutW = Math.round(document.documentElement.clientWidth || window.innerWidth || 390);
+  const layoutH = Math.round(document.documentElement.clientHeight || window.innerHeight || 844);
   const vv = window.visualViewport;
   return {
-    w: Math.round(vv?.width || window.innerWidth || 390),
-    h: Math.round(vv?.height || window.innerHeight || 844)
+    w: layoutW,
+    h: layoutH,
+    visibleW: Math.round(vv?.width || layoutW),
+    visibleH: Math.round(vv?.height || layoutH),
+    offsetTop: Math.round(vv?.offsetTop || 0),
+    offsetLeft: Math.round(vv?.offsetLeft || 0)
   };
 }
 
@@ -184,6 +196,7 @@ export const CoachMarkOverlay: React.FC<CoachMarkOverlayProps> = ({
     let cancelled = false;
     let rafId = 0;
     let settleTimer: ReturnType<typeof setTimeout> | null = null;
+    let initialSettleTimer: ReturnType<typeof setTimeout> | null = null;
     let missingRetryTimer: ReturnType<typeof setTimeout> | null = null;
     let resizeObserver: ResizeObserver | null = null;
 
@@ -199,9 +212,9 @@ export const CoachMarkOverlay: React.FC<CoachMarkOverlayProps> = ({
       const isOffScreen =
         !hasFixedAncestor(el) &&
         (raw.top < topSafe ||
-          raw.bottom > vp.h - bottomSafe ||
+          raw.bottom > vp.visibleH - bottomSafe ||
           raw.left < 4 ||
-          raw.right > vp.w - 4);
+          raw.right > vp.visibleW - 4);
 
       if (isOffScreen) {
         try {
@@ -224,6 +237,14 @@ export const CoachMarkOverlay: React.FC<CoachMarkOverlayProps> = ({
 
       // Immediately render current position so transition begins smoothly
       setCutout(computeCutoutFromElement(el, step.shape || 'rounded', step.padding ?? 6));
+
+      // Secondary settle re-measure after route enter animations or layout transitions complete
+      initialSettleTimer = setTimeout(() => {
+        if (!cancelled && el.isConnected) {
+          setViewport(getViewportSize());
+          setCutout(computeCutoutFromElement(el, step.shape || 'rounded', step.padding ?? 6));
+        }
+      }, 160);
 
       if (typeof ResizeObserver !== 'undefined') {
         resizeObserver = new ResizeObserver(() => {
@@ -270,6 +291,7 @@ export const CoachMarkOverlay: React.FC<CoachMarkOverlayProps> = ({
       cancelled = true;
       if (rafId) cancelAnimationFrame(rafId);
       if (settleTimer) clearTimeout(settleTimer);
+      if (initialSettleTimer) clearTimeout(initialSettleTimer);
       if (missingRetryTimer) clearTimeout(missingRetryTimer);
       resizeObserver?.disconnect();
       window.removeEventListener('resize', scheduleRemeasure);
@@ -328,21 +350,25 @@ export const CoachMarkOverlay: React.FC<CoachMarkOverlayProps> = ({
     return null;
   }
 
-  // Compute smart tooltip card anchor coordinates with strict viewport clamping
+  // Compute smart tooltip card anchor coordinates with strict visual viewport clamping
   const activeRect = cutout || displayCutout;
   const horizontalMargin = 14;
   const verticalGap = 14;
-  const safeTop = 18;
+  const visLeft = viewport.offsetLeft;
+  const visTop = viewport.offsetTop;
+  const visW = viewport.visibleW;
+  const visH = viewport.visibleH;
+  const safeTop = visTop + 18;
   const safeBottom = 20;
-  const cardWidth = Math.min(340, Math.max(248, viewport.w - horizontalMargin * 2));
+  const cardWidth = Math.min(340, Math.max(248, visW - horizontalMargin * 2));
 
   const targetCenterX = activeRect.x + activeRect.w / 2;
   const cardLeft = Math.max(
-    horizontalMargin,
-    Math.min(viewport.w - cardWidth - horizontalMargin, targetCenterX - cardWidth / 2)
+    visLeft + horizontalMargin,
+    Math.min(visLeft + visW - cardWidth - horizontalMargin, targetCenterX - cardWidth / 2)
   );
 
-  const spaceBelow = viewport.h - safeBottom - (activeRect.y + activeRect.h) - verticalGap;
+  const spaceBelow = visTop + visH - safeBottom - (activeRect.y + activeRect.h) - verticalGap;
   const spaceAbove = activeRect.y - safeTop - verticalGap;
 
   let anchorSide: 'below' | 'above' | 'floating' = 'below';
@@ -367,14 +393,14 @@ export const CoachMarkOverlay: React.FC<CoachMarkOverlayProps> = ({
   let cardTop: number;
   if (anchorSide === 'below') {
     cardTop = Math.min(
-      viewport.h - tooltipHeight - safeBottom,
+      visTop + visH - tooltipHeight - safeBottom,
       activeRect.y + activeRect.h + verticalGap
     );
   } else if (anchorSide === 'above') {
     cardTop = Math.max(safeTop, activeRect.y - tooltipHeight - verticalGap);
   } else {
     // Tall target occupying most of viewport: float cleanly at bottom inside safe area
-    cardTop = Math.max(safeTop, viewport.h - tooltipHeight - safeBottom - 8);
+    cardTop = Math.max(safeTop, visTop + visH - tooltipHeight - safeBottom - 8);
   }
 
   // Clamp caret pointer horizontally inside the card

@@ -1,5 +1,6 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { 
   X, 
   Upload, 
@@ -48,8 +49,8 @@ import {
 } from '../../services/aiScheduleScanner';
 import { backupSchedulesToCloud } from '../../services/userService';
 import { getSavedSession } from '../../services/authService';
-import { clearSyncDeletion, generateSyncUUID, scopedKey } from '../../services/userScope';
-import { scheduleAllClassSchedulesReminders, scheduleCommuteAndEasterNotifications, refreshUnremovableClassNotification } from '../../services/notificationService';
+import { clearSyncDeletion, generateSyncUUID, recordSyncDeletion, scopedKey } from '../../services/userScope';
+import { scheduleAllClassSchedulesReminders, scheduleCommuteAndEasterNotifications, refreshUnremovableClassNotification, cancelScheduleReminder } from '../../services/notificationService';
 import { syncScheduleToWidgets } from '../../services/widgetService';
 import { Copy, CheckCheck, ExternalLink, ShieldAlert, AlertTriangle, Edit3, QrCode } from 'lucide-react';
 import { playEagleSound } from '../../utils/audio';
@@ -63,6 +64,11 @@ import {
 import { decodeScheduleFromQrPayload, fetchScheduleByCloudCode } from '../../services/shareService';
 import { useBackHandler, BackPriority } from '../../hooks/useBackHandler';
 import { useProcessingOverlay } from '../../contexts/ProcessingOverlayContext';
+import {
+  detectImportBatchIssues,
+  ImportBatchValidationResult
+} from '../../utils/scheduleConflictUtils';
+import { ScheduleConflictModal } from './ScheduleConflictModal';
 
 interface ScheduleImportModalProps {
   isOpen: boolean;
@@ -104,6 +110,15 @@ export const ScheduleImportModal: React.FC<ScheduleImportModalProps> = ({
   const [processLogs, setProcessLogs] = useState<string[]>([]);
   const [parsedSchedules, setParsedSchedules] = useState<ClassSchedule[]>([]);
   const [selectedIndices, setSelectedIndices] = useState<Set<number>>(new Set());
+  const existingSchedules = useLiveQuery(() => db.schedules.toArray(), []) || [];
+  const previewBatchValidation = useMemo(
+    () => detectImportBatchIssues(parsedSchedules, existingSchedules),
+    [parsedSchedules, existingSchedules]
+  );
+  const [pendingImportConflict, setPendingImportConflict] = useState<{
+    selectedItems: ClassSchedule[];
+    validation: ImportBatchValidationResult;
+  } | null>(null);
 
   // Automatically select all extracted subjects whenever parsedSchedules updates and reset import flag
   useEffect(() => {
@@ -753,7 +768,14 @@ export const ScheduleImportModal: React.FC<ScheduleImportModalProps> = ({
     setErrorMessage(null);
     stopQrCamera();
     try {
-      const decodedText = await decodeQrFromImageFile(file);
+      const decodedText = await withProcessing(
+        {
+          message: 'Scanning QR Image • Please wait',
+          submessage: 'Decoding schedule code from photo',
+          minVisibleMs: 200
+        },
+        () => decodeQrFromImageFile(file)
+      );
       handleProcessQrOrCloudPayload(decodedText);
     } catch (err: any) {
       console.warn('QR file scan error:', err);
@@ -776,13 +798,16 @@ export const ScheduleImportModal: React.FC<ScheduleImportModalProps> = ({
   };
 
   // Save selected parsed items into Dexie IndexedDB
-  const handleConfirmImport = async () => {
+  const commitImportItems = async (itemsToSave: ClassSchedule[], replaceExistingIds?: number[]) => {
     if (isImportingRef.current || hasImportedRef.current || isSaving) return;
-    const selectedItems = parsedSchedules.filter((_, i) => selectedIndices.has(i));
-    if (selectedItems.length === 0) return;
+    if (itemsToSave.length === 0) {
+      setPendingImportConflict(null);
+      return;
+    }
 
     isImportingRef.current = true;
     setIsSaving(true);
+    setPendingImportConflict(null);
     setErrorMessage(null);
 
     try {
@@ -790,7 +815,7 @@ export const ScheduleImportModal: React.FC<ScheduleImportModalProps> = ({
       const targetUid = currentSession.uid && currentSession.isLoggedIn ? currentSession.uid : undefined;
       const nowIso = new Date().toISOString();
       const defaultReminder = Number(localStorage.getItem('skweladabaw_reminder_timing')) || 10;
-      const cleanItems = selectedItems.map((item) => {
+      const cleanItems = itemsToSave.map((item) => {
         const { id, ...cleanItem } = item;
         const itemUuid = cleanItem.uuid || generateSyncUUID('sched');
         clearSyncDeletion('schedules', itemUuid, targetUid);
@@ -817,6 +842,22 @@ export const ScheduleImportModal: React.FC<ScheduleImportModalProps> = ({
         async () => {
           localStorage.removeItem(scopedKey('skweladabaw_explicit_empty_schedules', targetUid));
           localStorage.removeItem('skweladabaw_explicit_empty_schedules');
+
+          if (replaceExistingIds && replaceExistingIds.length > 0) {
+            for (const rid of replaceExistingIds) {
+              const existingRec = await db.schedules.get(rid).catch(() => undefined);
+              if (existingRec?.uuid) {
+                recordSyncDeletion(
+                  'schedules',
+                  existingRec.uuid,
+                  targetUid,
+                  existingRec.updatedAt || existingRec.createdAt
+                );
+              }
+              await db.schedules.delete(rid);
+              cancelScheduleReminder(rid).catch(() => {});
+            }
+          }
 
           // Atomic bulk addition
           await db.schedules.bulkAdd(cleanItems as any);
@@ -878,6 +919,21 @@ export const ScheduleImportModal: React.FC<ScheduleImportModalProps> = ({
         onClose();
       }
     }
+  };
+
+  const handleConfirmImport = async () => {
+    if (isImportingRef.current || hasImportedRef.current || isSaving) return;
+    const selectedItems = parsedSchedules.filter((_, i) => selectedIndices.has(i));
+    if (selectedItems.length === 0) return;
+
+    const validation = detectImportBatchIssues(selectedItems, existingSchedules);
+    if (validation.hasIssues) {
+      setPendingImportConflict({ selectedItems, validation });
+      playEagleSound('alert');
+      return;
+    }
+
+    await commitImportItems(selectedItems);
   };
 
   if (!isOpen) return null;
@@ -1785,6 +1841,8 @@ export const ScheduleImportModal: React.FC<ScheduleImportModalProps> = ({
               <div className="space-y-2 max-h-[40vh] overflow-y-auto pr-1">
                 {parsedSchedules.map((item, index) => {
                   const isSelected = selectedIndices.has(index);
+                  const analysis = previewBatchValidation.items[index];
+                  const issueStatus = analysis?.status || 'clean';
                   return (
                     <div
                       key={index}
@@ -1797,7 +1855,11 @@ export const ScheduleImportModal: React.FC<ScheduleImportModalProps> = ({
                       }}
                       className={`p-3.5 rounded-2xl border transition-all cursor-pointer flex items-start justify-between gap-3 shadow-xs ${
                         isSelected
-                          ? 'border-[var(--card-hover-border)] bg-[var(--card-bg)]'
+                          ? issueStatus === 'duplicate'
+                            ? 'border-rose-500/45 bg-[var(--card-bg)]'
+                            : issueStatus === 'conflict'
+                              ? 'border-amber-500/45 bg-[var(--card-bg)]'
+                              : 'border-[var(--card-hover-border)] bg-[var(--card-bg)]'
                           : 'border-[var(--card-border)] bg-[var(--nested-bg)] opacity-60'
                       }`}
                       style={{ borderLeftColor: item.color, borderLeftWidth: '4px' }}
@@ -1830,6 +1892,16 @@ export const ScheduleImportModal: React.FC<ScheduleImportModalProps> = ({
                             >
                               {item.subjectCode}
                             </span>
+                            {issueStatus === 'duplicate' && (
+                              <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold uppercase bg-rose-500/15 border border-rose-500/25 text-rose-500">
+                                Duplicate
+                              </span>
+                            )}
+                            {issueStatus === 'conflict' && (
+                              <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold uppercase bg-amber-500/15 border border-amber-500/25 text-amber-500">
+                                Conflict
+                              </span>
+                            )}
                             <span className="text-xs font-bold text-[var(--text-primary)]">
                               {item.subjectName}
                             </span>
@@ -2018,6 +2090,31 @@ export const ScheduleImportModal: React.FC<ScheduleImportModalProps> = ({
           </div>
         </div>
       )}
+      {/* IMPORT DUPLICATE & CONFLICT PROMPT */}
+      <ScheduleConflictModal
+        mode="import"
+        isOpen={Boolean(pendingImportConflict)}
+        validation={pendingImportConflict?.validation || null}
+        onCancel={() => setPendingImportConflict(null)}
+        onSkipConflicts={() => {
+          if (!pendingImportConflict) return;
+          const cleanOnly = pendingImportConflict.validation.cleanIndices
+            .map((i) => pendingImportConflict.selectedItems[i])
+            .filter(Boolean);
+          commitImportItems(cleanOnly);
+        }}
+        onReplaceExisting={() => {
+          if (!pendingImportConflict) return;
+          commitImportItems(
+            pendingImportConflict.selectedItems,
+            pendingImportConflict.validation.conflictingExistingIds
+          );
+        }}
+        onImportAll={() => {
+          if (!pendingImportConflict) return;
+          commitImportItems(pendingImportConflict.selectedItems);
+        }}
+      />
     </div>,
     document.body
   );

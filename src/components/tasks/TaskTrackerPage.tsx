@@ -14,7 +14,8 @@ import {
   X,
   Bell,
   Pencil,
-  Calendar as CalendarIcon
+  Calendar as CalendarIcon,
+  RotateCcw
 } from 'lucide-react';
 import { db } from '../../db';
 import { TaskItem } from '../../types';
@@ -82,11 +83,22 @@ export const TaskTrackerPage: React.FC = () => {
 
   // Edit Task State
   const [editingTask, setEditingTask] = useState<TaskItem | null>(null);
+  const [taskCompleted, setTaskCompleted] = useState<boolean>(false);
   const [showEditModal, setShowEditModal] = useState<boolean>(false);
   const [taskPendingDelete, setTaskPendingDelete] = useState<TaskItem | null>(null);
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
   const isDeletingRef = useRef<boolean>(false);
+  const [undoToast, setUndoToast] = useState<{ task: TaskItem; markedDone: boolean } | null>(null);
+  const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { withProcessing } = useProcessingOverlay();
+
+  const isTaskDone = (t: TaskItem): boolean => Boolean(t.is_completed ?? t.completed);
+
+  useEffect(() => {
+    return () => {
+      if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+    };
+  }, []);
 
   // Hardware Back Button Interception for Task Modals
   useBackHandler(Boolean(taskPendingDelete), () => {
@@ -135,17 +147,26 @@ export const TaskTrackerPage: React.FC = () => {
     const finalSubject = taskSubject.trim().toUpperCase();
 
     try {
-      await createTask({
-        title: taskTitle.trim(),
-        subjectCode: finalSubject || undefined,
-        dueDate: taskDueDate,
-        dueTime: taskDueTime || '23:59',
-        reminderDate: taskReminderEnabled ? (taskReminderDate || taskDueDate) : undefined,
-        reminderTime: taskReminderEnabled ? (taskReminderTime || '08:00') : undefined,
-        reminderOption: taskReminderEnabled ? 'custom' : 'none',
-        priority: taskPriority,
-        notes: taskNotes.trim() || undefined
-      });
+      await withProcessing(
+        {
+          message: 'Saving Task • Please wait',
+          submessage: 'Adding assignment, reminder, and syncing',
+          minVisibleMs: 220
+        },
+        async () => {
+          await createTask({
+            title: taskTitle.trim(),
+            subjectCode: finalSubject || undefined,
+            dueDate: taskDueDate,
+            dueTime: taskDueTime || '23:59',
+            reminderDate: taskReminderEnabled ? (taskReminderDate || taskDueDate) : undefined,
+            reminderTime: taskReminderEnabled ? (taskReminderTime || '08:00') : undefined,
+            reminderOption: taskReminderEnabled ? 'custom' : 'none',
+            priority: taskPriority,
+            notes: taskNotes.trim() || undefined
+          });
+        }
+      );
 
       if (taskPriority === 'high') {
         playEagleSound('alert');
@@ -163,14 +184,22 @@ export const TaskTrackerPage: React.FC = () => {
     }
   };
 
-  const handleToggleTask = async (task: TaskItem) => {
+  const handleToggleTask = async (task: TaskItem, skipUndoToast = false) => {
     try {
-      const willBeCompleted = !Boolean(task.is_completed ?? task.completed);
-      await toggleTaskDone(task);
+      const willBeCompleted = !isTaskDone(task);
+      const updated = await toggleTaskDone(task);
 
       if (willBeCompleted) {
         playEagleSound('success');
         confetti({ particleCount: 35, spread: 60 });
+      }
+
+      if (!skipUndoToast) {
+        if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+        setUndoToast({ task: updated, markedDone: willBeCompleted });
+        undoTimerRef.current = setTimeout(() => {
+          setUndoToast(null);
+        }, 3500);
       }
     } catch (localErr) {
       console.error('Failed to toggle task:', localErr);
@@ -217,6 +246,7 @@ export const TaskTrackerPage: React.FC = () => {
     setTaskDueTime(task.dueTime || '23:59');
     setTaskPriority(task.priority || 'medium');
     setTaskNotes(task.notes || '');
+    setTaskCompleted(isTaskDone(task));
     const hasReminder = Boolean(task.reminderDate || (task.reminderOption && task.reminderOption !== 'none'));
     setTaskReminderEnabled(hasReminder);
     setTaskReminderDate(task.reminderDate || task.dueDate);
@@ -231,17 +261,28 @@ export const TaskTrackerPage: React.FC = () => {
     const finalSubject = taskSubject.trim().toUpperCase();
 
     try {
-      await updateTask(editingTask, {
-        title: taskTitle.trim(),
-        subjectCode: finalSubject || undefined,
-        dueDate: taskDueDate,
-        dueTime: taskDueTime || '23:59',
-        reminderDate: taskReminderEnabled ? (taskReminderDate || taskDueDate) : undefined,
-        reminderTime: taskReminderEnabled ? (taskReminderTime || '08:00') : undefined,
-        reminderOption: taskReminderEnabled ? 'custom' : 'none',
-        priority: taskPriority,
-        notes: taskNotes.trim() || undefined
-      });
+      await withProcessing(
+        {
+          message: 'Updating Task • Please wait',
+          submessage: 'Saving task details and syncing',
+          minVisibleMs: 220
+        },
+        async () => {
+          await updateTask(editingTask, {
+            title: taskTitle.trim(),
+            subjectCode: finalSubject || undefined,
+            dueDate: taskDueDate,
+            dueTime: taskDueTime || '23:59',
+            reminderDate: taskReminderEnabled ? (taskReminderDate || taskDueDate) : undefined,
+            reminderTime: taskReminderEnabled ? (taskReminderTime || '08:00') : undefined,
+            reminderOption: taskReminderEnabled ? 'custom' : 'none',
+            priority: taskPriority,
+            completed: taskCompleted,
+            is_completed: taskCompleted,
+            notes: taskNotes.trim() || undefined
+          });
+        }
+      );
 
       playEagleSound('success');
       setShowEditModal(false);
@@ -265,17 +306,18 @@ export const TaskTrackerPage: React.FC = () => {
     } else if (diffDays === 0) {
       return <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#FF9F0A]/20 text-[#FF9F0A] text-[10px] font-bold"><Flame className="w-3 h-3 fill-current" /><span>DUE TODAY</span></span>;
     } else if (diffDays === 1) {
-      return <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#282828] text-white border border-[#38383A] text-[10px] font-semibold"><Zap className="w-3 h-3 text-white" /><span>Due Tomorrow</span></span>;
+      return <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--nested-bg)] text-[var(--text-primary)] border border-[var(--nested-border)] text-[10px] font-semibold"><Zap className="w-3 h-3 text-[var(--accent-color)]" /><span>Due Tomorrow</span></span>;
     } else {
-      return <span className="px-2 py-0.5 rounded-md bg-[#282828] text-[#8E8E93] text-[10px] font-medium">In {diffDays} days</span>;
+      return <span className="px-2 py-0.5 rounded-md bg-[var(--nested-bg)] text-[var(--text-secondary)] border border-[var(--nested-border)] text-[10px] font-medium">In {diffDays} days</span>;
     }
   };
 
   // Filter tasks
-  const filteredTasks = tasks.filter(t => {
-    if (activeFilter === 'pending') return !t.completed;
-    if (activeFilter === 'completed') return t.completed;
-    if (activeFilter === 'urgent') return !t.completed && t.priority === 'high';
+  const filteredTasks = tasks.filter((t) => {
+    const done = isTaskDone(t);
+    if (activeFilter === 'pending') return !done;
+    if (activeFilter === 'completed') return done;
+    if (activeFilter === 'urgent') return !done && t.priority === 'high';
     return true;
   });
 
@@ -310,9 +352,9 @@ export const TaskTrackerPage: React.FC = () => {
         <div data-coachmark="tasks-filters" className="flex items-center gap-1.5 overflow-x-auto pb-1">
           {[
             { id: 'all', label: `All (${tasks.length})` },
-            { id: 'pending', label: `Pending (${tasks.filter(t => !t.completed).length})` },
-            { id: 'urgent', label: `Urgent (${tasks.filter(t => !t.completed && t.priority === 'high').length})` },
-            { id: 'completed', label: `Done (${tasks.filter(t => t.completed).length})` }
+            { id: 'pending', label: `Pending (${tasks.filter(t => !isTaskDone(t)).length})` },
+            { id: 'urgent', label: `Urgent (${tasks.filter(t => !isTaskDone(t) && t.priority === 'high').length})` },
+            { id: 'completed', label: `Done (${tasks.filter(t => isTaskDone(t)).length})` }
           ].map(f => (
             <button
               key={f.id}
@@ -351,89 +393,116 @@ export const TaskTrackerPage: React.FC = () => {
             </p>
           </div>
         ) : (
-          <div className="space-y-2 animate-fade-in">
-            {filteredTasks.map((task) => (
+          <div className="space-y-2.5 animate-fade-in">
+            {filteredTasks.map((task) => {
+              const done = isTaskDone(task);
+              return (
               <div
-                key={task.id}
-                className={`p-4 rounded-2xl border transition-all flex items-start justify-between gap-3 pressable ${
-                  task.completed
-                    ? 'border-[var(--card-border)] bg-[var(--nested-bg)] opacity-60'
+                key={task.id ?? task.uuid}
+                className={`p-4 rounded-2xl border transition-all space-y-3 ${
+                  done
+                    ? 'border-[#30D158]/25 bg-[var(--nested-bg)]/80 opacity-75'
                     : 'border-[var(--card-border)] bg-[var(--nested-bg)] hover:border-[var(--card-hover-border)]'
                 }`}
               >
-                <div className="flex items-start gap-3 flex-1 min-w-0">
-                  <button
-                    type="button"
-                    onClick={() => handleToggleTask(task)}
-                    className={`w-5 h-5 rounded-lg border mt-0.5 flex items-center justify-center transition-all cursor-pointer ${
-                      task.completed
-                        ? 'bg-[#30D158] border-[#30D158] text-black'
-                        : 'border-[var(--card-border)] hover:border-[var(--text-primary)]'
-                    }`}
-                  >
-                    {task.completed && <Check className="w-3.5 h-3.5 stroke-[3] text-black" />}
-                  </button>
-
-                  <div className="space-y-1 flex-1 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h4 className={`text-sm font-bold text-[var(--text-primary)] truncate ${task.completed ? 'line-through text-[var(--text-secondary)]' : ''}`}>
-                        {task.title}
-                      </h4>
-                      {task.subjectCode && (
-                        <span className="px-2 py-0.5 rounded-md bg-[var(--card-bg)] text-[var(--text-primary)] border border-[var(--card-border)] text-[10px] font-bold">
-                          {task.subjectCode}
-                        </span>
-                      )}
-                      {getDaysRemainingBadge(task.dueDate)}
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] text-[var(--text-secondary)]">
-                      <span className="inline-flex items-center gap-1 font-medium">
-                        <CalendarIcon className="w-3 h-3 text-[var(--text-secondary)]" />
-                        <span>Deadline: {task.dueDate}{task.dueTime ? ` • ${formatTime12h(task.dueTime)}` : ''}</span>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start gap-3 flex-1 min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleTask(task)}
+                      aria-label={done ? `Mark "${task.title}" as pending` : `Mark "${task.title}" as done`}
+                      aria-pressed={done}
+                      className="p-1.5 -m-1.5 shrink-0 cursor-pointer pressable flex items-center justify-center"
+                    >
+                      <span
+                        className={`w-6 h-6 rounded-full border-2 flex items-center justify-center transition-all ${
+                          done
+                            ? 'bg-[#30D158] border-[#30D158] text-white shadow-xs'
+                            : 'border-[var(--text-secondary)]/65 bg-[var(--card-bg)] hover:border-[#30D158] text-transparent'
+                        }`}
+                      >
+                        <Check className="w-3.5 h-3.5 stroke-[3]" />
                       </span>
-                      {task.reminderDate && !task.completed && (
-                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-[#3B82F6]/15 text-[#3B82F6] dark:text-[#60A5FA] font-bold text-[10px]">
-                          <Bell className="w-2.5 h-2.5" />
-                          <span>Reminding {task.reminderDate === task.dueDate ? 'Same Day' : task.reminderDate} at {task.reminderTime ? formatTime12h(task.reminderTime) : '8:00 AM'}</span>
+                    </button>
+
+                    <div className="space-y-1 flex-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h4 className={`text-sm font-bold text-[var(--text-primary)] break-words ${done ? 'line-through text-[var(--text-secondary)]' : ''}`}>
+                          {task.title}
+                        </h4>
+                        {task.subjectCode && (
+                          <span className="px-2 py-0.5 rounded-md bg-[var(--card-bg)] text-[var(--text-primary)] border border-[var(--card-border)] text-[10px] font-bold">
+                            {task.subjectCode}
+                          </span>
+                        )}
+                        {!done && getDaysRemainingBadge(task.dueDate)}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px] text-[var(--text-secondary)]">
+                        <span className="inline-flex items-center gap-1 font-medium">
+                          <CalendarIcon className="w-3 h-3 text-[var(--text-secondary)]" />
+                          <span>Deadline: {task.dueDate}{task.dueTime ? ` • ${formatTime12h(task.dueTime)}` : ''}</span>
                         </span>
+                        {task.reminderDate && !done && (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-[#3B82F6]/15 text-[#3B82F6] dark:text-[#60A5FA] font-bold text-[10px]">
+                            <Bell className="w-2.5 h-2.5" />
+                            <span>Reminding {task.reminderDate === task.dueDate ? 'Same Day' : task.reminderDate} at {task.reminderTime ? formatTime12h(task.reminderTime) : '8:00 AM'}</span>
+                          </span>
+                        )}
+                      </div>
+
+                      {task.notes && (
+                        <p className="text-xs text-[var(--text-secondary)]">
+                          {task.notes}
+                        </p>
                       )}
                     </div>
+                  </div>
 
-                    {task.notes && (
-                      <p className="text-xs text-[var(--text-secondary)]">
-                        {task.notes}
-                      </p>
-                    )}
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleOpenEditTask(task)}
+                      className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--card-bg)] transition-colors pressable cursor-pointer"
+                      title="Edit Task"
+                      aria-label="Edit Task"
+                    >
+                      <Pencil className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isDeleting}
+                      onClick={() => {
+                        if (isDeletingRef.current) return;
+                        setTaskPendingDelete(task);
+                      }}
+                      className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[#FF453A] hover:bg-[var(--card-bg)] transition-colors pressable disabled:opacity-50 cursor-pointer"
+                      title="Delete Task"
+                      aria-label="Delete Task"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1 shrink-0">
+                {/* Explicit Mark Done / Completed Toggle Row */}
+                <div className="flex items-center justify-end pt-2 border-t border-[var(--card-border)]/70">
                   <button
                     type="button"
-                    onClick={() => handleOpenEditTask(task)}
-                    className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--card-bg)] transition-colors pressable"
-                    title="Edit Task"
-                    aria-label="Edit Task"
+                    onClick={() => handleToggleTask(task)}
+                    className={`px-3 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 transition-all pressable cursor-pointer ${
+                      done
+                        ? 'bg-[#30D158]/15 text-[#30D158] border border-[#30D158]/30 hover:bg-[#30D158]/25'
+                        : 'bg-[var(--card-bg)] text-[var(--text-primary)] border border-[var(--card-border)] hover:border-[#30D158]/60 hover:text-[#30D158]'
+                    }`}
                   >
-                    <Pencil className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={isDeleting}
-                    onClick={() => {
-                      if (isDeletingRef.current) return;
-                      setTaskPendingDelete(task);
-                    }}
-                    className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[#FF453A] hover:bg-[var(--card-bg)] transition-colors pressable disabled:opacity-50"
-                    title="Delete Task"
-                    aria-label="Delete Task"
-                  >
-                    <Trash2 className="w-4 h-4" />
+                    <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                    <span>{done ? 'Done' : 'Mark Done'}</span>
                   </button>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
@@ -931,6 +1000,33 @@ export const TaskTrackerPage: React.FC = () => {
                 />
               </div>
 
+              {/* Completion Status Toggle inside Edit Modal */}
+              <button
+                type="button"
+                onClick={() => setTaskCompleted((prev) => !prev)}
+                className={`w-full p-3 rounded-2xl border flex items-center justify-between transition-all cursor-pointer pressable ${
+                  taskCompleted
+                    ? 'bg-[#30D158]/15 border-[#30D158]/35 text-[#30D158]'
+                    : 'bg-[var(--nested-bg)] border-[var(--card-border)] text-[var(--text-primary)]'
+                }`}
+              >
+                <span className="flex items-center gap-2.5 text-xs font-bold">
+                  <span
+                    className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${
+                      taskCompleted
+                        ? 'bg-[#30D158] border-[#30D158] text-white'
+                        : 'border-[var(--text-secondary)]/65 bg-[var(--card-bg)] text-transparent'
+                    }`}
+                  >
+                    <Check className="w-3 h-3 stroke-[3]" />
+                  </span>
+                  <span>{taskCompleted ? 'Completed' : 'Mark as Completed'}</span>
+                </span>
+                <span className="text-[11px] font-semibold opacity-80">
+                  {taskCompleted ? 'Done' : 'Pending'}
+                </span>
+              </button>
+
               <div className="flex items-center justify-end gap-2 pt-2 border-t border-[var(--card-border)] shrink-0">
                 <button
                   type="button"
@@ -1042,6 +1138,34 @@ export const TaskTrackerPage: React.FC = () => {
         }}
         title={timePickerTarget === 'reminder' ? 'Select Reminder Time' : 'Select Task Due Time'}
       />
+
+      {/* Floating Undo Toast for Task Completion Toggle */}
+      {undoToast && typeof document !== 'undefined' && createPortal(
+        <div className="fixed bottom-[calc(max(env(safe-area-inset-bottom),0.75rem)+4.75rem)] md:bottom-5 left-0 right-0 px-4 z-[9990] flex justify-center pointer-events-none select-none animate-slide-up">
+          <div className="pointer-events-auto flex items-center gap-3 pl-3.5 pr-2.5 py-2.5 rounded-2xl bg-[var(--modal-bg)]/95 backdrop-blur-xl border border-[var(--card-border)] text-[var(--text-primary)] shadow-2xl max-w-sm w-full justify-between">
+            <span className="flex items-center gap-2 text-xs font-semibold min-w-0">
+              <Check className={`w-4 h-4 shrink-0 ${undoToast.markedDone ? 'text-[#30D158]' : 'text-[var(--text-secondary)]'}`} />
+              <span className="truncate">
+                {undoToast.markedDone ? 'Marked as done' : 'Marked as pending'}
+              </span>
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                const target = undoToast.task;
+                setUndoToast(null);
+                if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+                handleToggleTask(target, true);
+              }}
+              className="px-3 py-1 rounded-xl bg-[var(--nested-bg)] hover:bg-[var(--card-bg)] border border-[var(--card-border)] text-xs font-bold text-[var(--text-primary)] inline-flex items-center gap-1 shrink-0 cursor-pointer pressable"
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>Undo</span>
+            </button>
+          </div>
+        </div>,
+        document.body
+      )}
 
     </div>
   );

@@ -157,6 +157,14 @@ export class ErrorBoundary extends Component<Props, State> {
   public render() {
     if (this.state.hasError) {
       const pageTitle = this.props.fallbackTitle || 'Application Shell';
+      const errMsg = (this.state.error?.message || '').toLowerCase();
+      const errName = (this.state.error?.name || '').toLowerCase();
+      const isChunkError =
+        errName.includes('chunkloaderror') ||
+        errMsg.includes('failed to fetch dynamically imported module') ||
+        errMsg.includes('importing a module script failed') ||
+        errMsg.includes('error loading dynamically imported module') ||
+        errMsg.includes('loading chunk');
 
       return (
         <div className="w-full h-full min-h-[340px] flex flex-col items-center justify-center p-6 text-center bg-[var(--card-bg)] text-[var(--text-primary)] rounded-3xl border border-[var(--card-border)] select-none animate-fade-in shadow-xs">
@@ -165,11 +173,13 @@ export class ErrorBoundary extends Component<Props, State> {
           </div>
 
           <h3 className="font-bold text-sm mb-1 text-[var(--text-primary)]">
-            {pageTitle}
+            {isChunkError ? `${pageTitle} Unavailable Offline` : pageTitle}
           </h3>
 
           <p className="text-xs text-[var(--text-secondary)] max-w-xs mb-5 leading-relaxed">
-            An unexpected error occurred while displaying this page. You can reload, return back, or send a report.
+            {isChunkError
+              ? 'This section needs a quick connection or a fresh reload to load its latest bundle.'
+              : 'An unexpected error occurred while displaying this page. You can reload, return back, or send a report.'}
           </p>
 
           {/* Action Buttons Row */}
@@ -185,11 +195,17 @@ export class ErrorBoundary extends Component<Props, State> {
 
             <button
               type="button"
-              onClick={this.handleReset}
+              onClick={() => {
+                if (isChunkError && typeof window !== 'undefined') {
+                  window.location.reload();
+                } else {
+                  this.handleReset();
+                }
+              }}
               className="px-3.5 py-2 rounded-xl bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] font-bold text-xs flex items-center gap-1.5 hover:opacity-95 active:scale-95 transition-all shadow-xs pressable cursor-pointer"
             >
               <RotateCw className="w-3.5 h-3.5" />
-              <span>Reload View</span>
+              <span>{isChunkError ? 'Refresh App' : 'Reload View'}</span>
             </button>
 
             <button

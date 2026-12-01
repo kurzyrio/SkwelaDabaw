@@ -39,6 +39,13 @@ let syncTimeout: ReturnType<typeof setTimeout> | null = null;
 let isBackgroundSyncInitialized = false;
 
 /**
+ * Safely normalize MySQL TINYINT / string / boolean completion flags (`"0"` must evaluate false).
+ */
+export function parseTaskBool(val: unknown): boolean {
+  return val === true || val === 1 || val === '1' || val === 'true';
+}
+
+/**
  * Generate an RFC4122 v4 compliant UUID
  */
 export function generateTaskUUID(): string {
@@ -628,6 +635,7 @@ export async function pullCloudTasks(): Promise<void> {
 
         for (const st of survivingServerTasks) {
           const existing = localByUuid.get(String(st.uuid));
+          const serverCompleted = parseTaskBool(st.is_completed ?? st.completed);
           if (!existing) {
             await db.tasks.add({
               uuid: st.uuid,
@@ -637,8 +645,8 @@ export async function pullCloudTasks(): Promise<void> {
               dueTime: st.due_time || st.dueTime || '23:59',
               reminderTime: st.reminder_time || st.reminderTime || '',
               priority: st.priority || 'medium',
-              completed: Boolean(st.is_completed ?? st.completed),
-              is_completed: Boolean(st.is_completed ?? st.completed),
+              completed: serverCompleted,
+              is_completed: serverCompleted,
               completed_at: st.completed_at || null,
               created_at: st.created_at || new Date().toISOString(),
               updated_at: st.updated_at || new Date().toISOString(),
@@ -656,8 +664,8 @@ export async function pullCloudTasks(): Promise<void> {
                 dueTime: st.due_time || st.dueTime || existing.dueTime || '23:59',
                 reminderTime: st.reminder_time !== undefined ? (st.reminder_time || '') : existing.reminderTime,
                 priority: st.priority || existing.priority,
-                completed: Boolean(st.is_completed ?? st.completed),
-                is_completed: Boolean(st.is_completed ?? st.completed),
+                completed: serverCompleted,
+                is_completed: serverCompleted,
                 completed_at: st.completed_at || null,
                 updated_at: st.updated_at || existing.updated_at,
                 notes: st.description || existing.notes

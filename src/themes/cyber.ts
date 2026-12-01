@@ -31,6 +31,10 @@ export const cyberTheme: ThemeConfig = {
     '--modal-bg': '#0D111A',
     '--modal-overlay': 'rgba(0, 0, 0, 0.85)',
     '--card-shadow': '0 4px 25px -2px rgba(0, 229, 255, 0.2)',
-    '--accent-color': '#00E5FF'
+    '--accent-color': '#00E5FF',
+    '--brand-primary': '#00E5FF',
+    '--brand-contrast': '#050811',
+    '--border-color': '#1F293D',
+    '--input-border': '#24324D'
   }
 };

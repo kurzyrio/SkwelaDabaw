@@ -23,6 +23,10 @@ export interface ThemeVariables {
   '--modal-overlay': string;
   '--card-shadow': string;
   '--accent-color': string;
+  '--brand-primary'?: string;
+  '--brand-contrast'?: string;
+  '--border-color'?: string;
+  '--input-border'?: string;
   // Optional custom-theme extensions (strictly cleared on official themes)
   '--canvas-gradient'?: string;
   '--canvas-overlay'?: string;

@@ -56,7 +56,8 @@ import {
   CloudSun,
   QrCode,
   Mail,
-  RotateCcw
+  RotateCcw,
+  BookOpen
 } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { LegalModal } from '../common/LegalModal';
@@ -181,6 +182,7 @@ export type SettingsCategory =
   | 'sync'
   | 'tasks'
   | 'general'
+  | 'tutorials'
   | 'diagnostics'
   | 'about';
 
@@ -235,6 +237,12 @@ export const SETTINGS_CATEGORIES: CategoryOption[] = [
     icon: CheckSquare
   },
   {
+    id: 'tutorials',
+    label: 'App Tutorials',
+    description: 'Interactive walkthroughs & per-screen replay',
+    icon: BookOpen
+  },
+  {
     id: 'diagnostics',
     label: 'Diagnostics & Privacy',
     description: 'Anonymous crash logs, Wi-Fi data saver & developer assurance',
@@ -277,7 +285,9 @@ const TAP_SPEED_OPTIONS: { id: 'snappy' | 'normal' | 'gentle'; name: string; des
 ];
 
 import { DiagnosticsSettingsView } from './DiagnosticsSettingsView';
+import { TutorialsSettingsView } from './TutorialsSettingsView';
 import { useCoachMarks, useScreenCoachMarks } from '../../contexts/CoachMarkContext';
+import type { CoachMarkScreenId } from '../../data/coachMarkTours';
 
 interface SettingsPageProps {
   userSession: UserSession;
@@ -288,6 +298,7 @@ interface SettingsPageProps {
   onOpenAbout?: () => void;
   onOpenChangelog?: () => void;
   onOpenFeedback?: () => void;
+  onReplayTutorialScreen?: (screenId: CoachMarkScreenId) => void;
   initialCategory?: SettingsCategory;
   onLogout?: () => void;
   onStartFreshOnboarding?: (googleSession: StudentAuthSession) => void;
@@ -302,13 +313,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   onOpenAbout,
   onOpenChangelog,
   onOpenFeedback,
+  onReplayTutorialScreen,
   initialCategory,
   onLogout,
   onStartFreshOnboarding
 }) => {
   const { withProcessing, showProcessing, hideProcessing } = useProcessingOverlay();
-  const { replayAllTutorials, progress: tutorialProgress } = useCoachMarks();
-  const [tutorialResetToast, setTutorialResetToast] = useState<boolean>(false);
+  const { replayScreenTutorial, progress: tutorialProgress } = useCoachMarks();
   const [activeCategory, setActiveCategory] = useState<SettingsCategory | null>(initialCategory || null);
   const [isOverlayPermGranted, setIsOverlayPermGranted] = useState<boolean>(false);
   const [taskMetrics, setTaskMetrics] = useState<{ total: number; pending: number; synced: number }>({
@@ -682,8 +693,17 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const handleTriggerLiveNotification = async () => {
     setIsTriggeringLiveNotif(true);
     try {
-      const allSchedules = await db.schedules.toArray();
-      await refreshUnremovableClassNotification(allSchedules, persistentTheme);
+      await withProcessing(
+        {
+          message: 'Updating Live Notification',
+          submessage: 'Refreshing status bar schedule card',
+          minVisibleMs: 220
+        },
+        async () => {
+          const allSchedules = await db.schedules.toArray();
+          await refreshUnremovableClassNotification(allSchedules, persistentTheme);
+        }
+      );
       setLiveNotifFeedback('Unremovable notification updated in status bar');
       setTimeout(() => setLiveNotifFeedback(null), 3000);
     } catch (_) {
@@ -1181,9 +1201,18 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
   const handleClearTransitPack = async () => {
     if (isDownloadingTransitPack) return;
-    await clearOfflineTransitPack().catch(() => {});
-    setTransitPackProgress(null);
-    await refreshTransitPackStatus();
+    await withProcessing(
+      {
+        message: 'Clearing Offline Transit Pack',
+        submessage: 'Removing cached routes and map tiles',
+        minVisibleMs: 250
+      },
+      async () => {
+        await clearOfflineTransitPack().catch(() => {});
+        setTransitPackProgress(null);
+        await refreshTransitPackStatus();
+      }
+    );
     setTransitPackFeedback('Offline Transit Pack cache cleared.');
     setTimeout(() => setTransitPackFeedback(null), 3000);
   };
@@ -1586,26 +1615,35 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   };
 
   const handleExportData = async () => {
-    const schedules = await db.schedules.toArray();
-    const tasks = await db.tasks.toArray();
-    const grades = await db.grades.toArray();
-    const expenses = await db.expenses.toArray();
+    await withProcessing(
+      {
+        message: 'Exporting Student Backup',
+        submessage: 'Packaging schedules, tasks, grades, and expenses',
+        minVisibleMs: 250
+      },
+      async () => {
+        const schedules = await db.schedules.toArray();
+        const tasks = await db.tasks.toArray();
+        const grades = await db.grades.toArray();
+        const expenses = await db.expenses.toArray();
 
-    const exportBundle = {
-      exportDate: new Date().toISOString(),
-      schedules,
-      tasks,
-      grades,
-      expenses
-    };
+        const exportBundle = {
+          exportDate: new Date().toISOString(),
+          schedules,
+          tasks,
+          grades,
+          expenses
+        };
 
-    const blob = new Blob([JSON.stringify(exportBundle, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `SkwelaDabaw_Backup_${new Date().toISOString().split('T')[0]}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+        const blob = new Blob([JSON.stringify(exportBundle, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `SkwelaDabaw_Backup_${new Date().toISOString().split('T')[0]}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+      }
+    );
   };
 
   const handleConfirmReset = async () => {
@@ -1671,15 +1709,16 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     : SETTINGS_CATEGORIES[0];
   const ActiveCategoryIcon = activeCategoryOption.icon;
 
-  const handleReplayAllTutorials = () => {
-    replayAllTutorials();
-    setTutorialResetToast(true);
+  const handleReplaySettingsTourNow = () => {
+    setActiveCategory(null);
+    setTimeout(() => {
+      replayScreenTutorial('settings', true);
+    }, 180);
   };
 
   useScreenCoachMarks('settings', {
     enabled:
       !isViewingSubpage &&
-      !tutorialResetToast &&
       !isLogoutModalOpen &&
       !isResetModalOpen &&
       !isImportModalOpen &&
@@ -1747,7 +1786,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       {/* Main Content Area */}
       <main className="flex-1 max-w-3xl w-full mx-auto p-4 sm:p-6 space-y-5">
         {resetSuccessToast && (
-          <div className="p-3.5 rounded-2xl bg-[#282828] border border-[#38383A] text-white font-semibold text-xs flex items-center justify-between animate-fade-in">
+          <div className="p-3.5 rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)] text-[var(--text-primary)] font-semibold text-xs flex items-center justify-between animate-fade-in shadow-sm">
             <span className="flex items-center gap-2">
               <Check className="w-4 h-4 text-[#30D158]" />
               <span>Davao campus database reloaded successfully!</span>
@@ -1756,7 +1795,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         )}
 
         {usernameToast && (
-          <div className="p-3.5 rounded-2xl bg-[#282828] border border-[#38383A] text-white font-semibold text-xs flex items-center justify-between animate-fade-in">
+          <div className="p-3.5 rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)] text-[var(--text-primary)] font-semibold text-xs flex items-center justify-between animate-fade-in shadow-sm">
             <span className="flex items-center gap-2">
               <Check className="w-4 h-4 text-[#30D158]" />
               <span>{usernameToast}</span>
@@ -1765,7 +1804,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         )}
 
         {profileSuccessToast && (
-          <div className="p-3.5 rounded-2xl bg-[#282828] border border-[#30D158] text-white font-semibold text-xs flex items-center justify-between animate-fade-in">
+          <div className="p-3.5 rounded-2xl bg-[var(--card-bg)] border border-[#30D158] text-[var(--text-primary)] font-semibold text-xs flex items-center justify-between animate-fade-in shadow-sm">
             <span className="flex items-center gap-2">
               <Check className="w-4 h-4 text-[#30D158]" />
               <span>{profileSuccessToast}</span>
@@ -1774,7 +1813,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         )}
 
         {passwordSuccessToast && (
-          <div className="p-3.5 rounded-2xl bg-[#282828] border border-[#30D158] text-white font-semibold text-xs flex items-center justify-between animate-fade-in">
+          <div className="p-3.5 rounded-2xl bg-[var(--card-bg)] border border-[#30D158] text-[var(--text-primary)] font-semibold text-xs flex items-center justify-between animate-fade-in shadow-sm">
             <span className="flex items-center gap-2">
               <Check className="w-4 h-4 text-[#30D158]" />
               <span>{passwordSuccessToast}</span>
@@ -1783,30 +1822,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         )}
 
         {loginErrorToast && (
-          <div className="p-3.5 rounded-2xl bg-[#282828] border border-[#FF453A] text-white font-semibold text-xs flex items-center justify-between animate-fade-in">
+          <div className="p-3.5 rounded-2xl bg-[var(--card-bg)] border border-[#FF453A] text-[var(--text-primary)] font-semibold text-xs flex items-center justify-between animate-fade-in shadow-sm">
             <span className="flex items-center gap-2">
               <AlertCircle className="w-4 h-4 text-[#FF453A]" />
               <span>{loginErrorToast}</span>
             </span>
-          </div>
-        )}
-
-        {tutorialResetToast && (
-          <div className="p-3.5 rounded-2xl bg-[var(--card-bg)] border border-sky-500/40 text-[var(--text-primary)] font-semibold text-xs flex items-center justify-between gap-3 animate-fade-in shadow-sm">
-            <span className="flex items-center gap-2 min-w-0">
-              <Check className="w-4 h-4 text-sky-500 shrink-0" />
-              <span className="truncate">Interactive tutorials reset for every screen.</span>
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                setTutorialResetToast(false);
-                onBack();
-              }}
-              className="px-3 py-1.5 rounded-xl bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-xs font-bold shrink-0 pressable cursor-pointer"
-            >
-              Start Tour
-            </button>
           </div>
         )}
 
@@ -2067,19 +2087,19 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   <button
                     type="button"
                     data-coachmark="settings-replay-tutorials-row"
-                    onClick={handleReplayAllTutorials}
+                    onClick={() => setActiveCategory('tutorials')}
                     className="w-full p-4 flex items-center justify-between gap-3 text-left hover:bg-[var(--nested-bg)] transition-colors pressable cursor-pointer"
                   >
                     <div className="flex items-center gap-3.5 min-w-0">
                       <div className="w-10 h-10 rounded-2xl bg-[var(--nested-bg)] border border-[var(--card-border)] flex items-center justify-center text-[var(--text-primary)] shrink-0">
-                        <RotateCcw className="w-5 h-5" />
+                        <BookOpen className="w-5 h-5" />
                       </div>
                       <div className="min-w-0">
                         <div className="text-sm font-bold text-[var(--text-primary)] truncate">
-                          Replay App Tutorials
+                          App Tutorials
                         </div>
                         <div className="text-xs text-[var(--text-secondary)] truncate mt-0.5">
-                          Show interactive spotlight walkthroughs again ({tutorialProgress.completed}/{tutorialProgress.total} viewed)
+                          Interactive walkthroughs ({tutorialProgress.completed}/{tutorialProgress.total} viewed)
                         </div>
                       </div>
                     </div>
@@ -3485,7 +3505,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   setIsTestingNotif(true);
                   setNotifTestStatus(null);
                   try {
-                    const res = await sendTestNotification();
+                    const res = await withProcessing(
+                      {
+                        message: 'Sending Test Notification',
+                        submessage: 'Verifying device alert channel',
+                        minVisibleMs: 220
+                      },
+                      () => sendTestNotification()
+                    );
                     setNotifTestStatus(res.message);
                   } catch (e: any) {
                     setNotifTestStatus(`Error: ${e?.message || 'Failed'}`);
@@ -3507,6 +3534,20 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             </div>
             )}
           </div>
+        )}
+
+        {/* CATEGORY: APP TUTORIALS */}
+        {activeCategory === 'tutorials' && (
+          <TutorialsSettingsView
+            onReplayScreen={(screenId) => {
+              if (onReplayTutorialScreen) {
+                onReplayTutorialScreen(screenId);
+              } else {
+                onBack();
+              }
+            }}
+            onReplaySettingsTour={handleReplaySettingsTourNow}
+          />
         )}
 
         {/* CATEGORY: DIAGNOSTICS & PRIVACY */}
@@ -3660,12 +3701,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
                 <button
                   type="button"
-                  onClick={handleReplayAllTutorials}
+                  onClick={() => setActiveCategory('tutorials')}
                   className="py-2.5 px-4 rounded-xl bg-[var(--nested-bg)] hover:border-[var(--card-hover-border)] border border-[var(--card-border)] text-xs font-semibold text-[var(--text-primary)] flex items-center justify-between pressable cursor-pointer"
                 >
                   <span className="flex items-center gap-2">
-                    <RotateCcw className="w-4 h-4 text-sky-500" />
-                    <span>Replay App Tutorials</span>
+                    <BookOpen className="w-4 h-4 text-sky-500" />
+                    <span>App Tutorials</span>
                   </span>
                   <ChevronRight className="w-4 h-4 text-[var(--text-secondary)]" />
                 </button>
@@ -4332,7 +4373,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     setIsTestingNotif(true);
                     setNotifTestStatus(null);
                     try {
-                      const res = await sendTestNotification();
+                      const res = await withProcessing(
+                        {
+                          message: 'Sending Test Notification',
+                          submessage: 'Verifying device alert channel',
+                          minVisibleMs: 220
+                        },
+                        () => sendTestNotification()
+                      );
                       setNotifTestStatus(res.message);
                     } catch (e: any) {
                       setNotifTestStatus(`Error: ${e?.message || 'Failed'}`);

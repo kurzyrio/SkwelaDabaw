@@ -1,9 +1,16 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Bell, Plus, Trash2, X, Clock, CalendarDays, Check, Pencil } from 'lucide-react';
+import { Bell, Plus, Trash2, X, Clock, CalendarDays, Check, Pencil, AlertTriangle } from 'lucide-react';
+import { Capacitor } from '@capacitor/core';
 import { db } from '../../db';
 import { DayReminderItem, DayOfWeek } from '../../types';
-import { scheduleDayReminder, cancelDayReminder } from '../../services/notificationService';
+import {
+  scheduleDayReminder,
+  scheduleAllDayReminders,
+  cancelDayReminder,
+  checkNotificationPermission,
+  requestNotificationPermission
+} from '../../services/notificationService';
 import { CustomTimePicker } from '../common/CustomTimePicker';
 import { queueCloudSync, syncLocalDataToCloud } from '../../services/cloudSyncService';
 import { generateSyncUUID, recordSyncDeletion } from '../../services/userScope';
@@ -30,10 +37,36 @@ export const DayReminderManager: React.FC = () => {
   const [notes, setNotes] = useState('');
   const [editingReminder, setEditingReminder] = useState<DayReminderItem | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [hasNotifPermission, setHasNotifPermission] = useState<boolean>(true);
   const isDeletingRef = useRef(false);
   const { withProcessing } = useProcessingOverlay();
 
   const reminders = useLiveQuery(() => db.dayReminders.toArray(), []) || [];
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    const refreshPerm = () => {
+      checkNotificationPermission()
+        .then((granted) => setHasNotifPermission(granted))
+        .catch(() => {});
+    };
+    refreshPerm();
+    const handleVis = () => {
+      if (typeof document !== 'undefined' && !document.hidden) {
+        refreshPerm();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVis);
+    return () => document.removeEventListener('visibilitychange', handleVis);
+  }, []);
+
+  const handleEnableNotifications = async () => {
+    const granted = await requestNotificationPermission().catch(() => false);
+    setHasNotifPermission(granted);
+    if (granted) {
+      await scheduleAllDayReminders(reminders);
+    }
+  };
 
   useEffect(() => {
     if (reminders && reminders.length >= 0) {
@@ -45,23 +78,42 @@ export const DayReminderManager: React.FC = () => {
     e.preventDefault();
     if (!title.trim() || !time) return;
 
-    const now = new Date().toISOString();
-    const reminderData: DayReminderItem = {
-      uuid: generateSyncUUID('routine'),
-      title: title.trim(),
-      dayOfWeek: selectedDay,
-      time,
-      enabled: true,
-      notes: notes.trim() || undefined,
-      createdAt: now,
-      updatedAt: now,
-      syncStatus: 'pending'
-    };
+    await withProcessing(
+      {
+        message: 'Saving Routine • Please wait',
+        submessage: 'Scheduling alarm and syncing routine',
+        minVisibleMs: 220
+      },
+      async () => {
+        if (Capacitor.isNativePlatform()) {
+          const granted = await checkNotificationPermission().catch(() => false);
+          if (!granted) {
+            const reqGranted = await requestNotificationPermission().catch(() => false);
+            setHasNotifPermission(reqGranted);
+          } else {
+            setHasNotifPermission(true);
+          }
+        }
 
-    const reminderId = (await db.dayReminders.add(reminderData)) as number;
-    await scheduleDayReminder({ ...reminderData, id: reminderId });
-    await syncRoutineCache();
-    queueCloudSync();
+        const now = new Date().toISOString();
+        const reminderData: DayReminderItem = {
+          uuid: generateSyncUUID('routine'),
+          title: title.trim(),
+          dayOfWeek: selectedDay,
+          time,
+          enabled: true,
+          notes: notes.trim() || undefined,
+          createdAt: now,
+          updatedAt: now,
+          syncStatus: 'pending'
+        };
+
+        const reminderId = (await db.dayReminders.add(reminderData)) as number;
+        await scheduleDayReminder({ ...reminderData, id: reminderId });
+        await syncRoutineCache();
+        queueCloudSync();
+      }
+    );
 
     setTitle('');
     setNotes('');
@@ -89,6 +141,13 @@ export const DayReminderManager: React.FC = () => {
     });
 
     if (nextEnabled) {
+      if (Capacitor.isNativePlatform()) {
+        const granted = await checkNotificationPermission().catch(() => false);
+        if (!granted) {
+          const reqGranted = await requestNotificationPermission().catch(() => false);
+          setHasNotifPermission(reqGranted);
+        }
+      }
       await scheduleDayReminder({ ...reminder, enabled: true });
     } else {
       await cancelDayReminder(reminder.id);
@@ -160,6 +219,7 @@ export const DayReminderManager: React.FC = () => {
     e.preventDefault();
     if (!editingReminder?.id || !title.trim() || !time) return;
 
+    const targetId = editingReminder.id;
     const updatedData: DayReminderItem = {
       ...editingReminder,
       uuid: editingReminder.uuid || generateSyncUUID('routine'),
@@ -171,15 +231,24 @@ export const DayReminderManager: React.FC = () => {
       syncStatus: 'pending'
     };
 
-    await db.dayReminders.update(editingReminder.id, updatedData);
+    await withProcessing(
+      {
+        message: 'Updating Routine • Please wait',
+        submessage: 'Updating alarm schedule and syncing',
+        minVisibleMs: 220
+      },
+      async () => {
+        await db.dayReminders.update(targetId, updatedData);
 
-    if (updatedData.enabled) {
-      await scheduleDayReminder(updatedData);
-    } else {
-      await cancelDayReminder(editingReminder.id);
-    }
-    await syncRoutineCache();
-    queueCloudSync();
+        if (updatedData.enabled) {
+          await scheduleDayReminder(updatedData);
+        } else {
+          await cancelDayReminder(targetId);
+        }
+        await syncRoutineCache();
+        queueCloudSync();
+      }
+    );
 
     setEditingReminder(null);
     setTitle('');
@@ -218,6 +287,25 @@ export const DayReminderManager: React.FC = () => {
           <span>{isAdding ? 'Cancel' : 'New Routine'}</span>
         </button>
       </div>
+
+      {/* Native Notification Permission Guard Banner */}
+      {Capacitor.isNativePlatform() && !hasNotifPermission && (
+        <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
+            <p className="text-xs font-medium text-[var(--text-primary)]">
+              Notifications are off. Enable alerts so routine alarms ring on time.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleEnableNotifications}
+            className="px-3 py-1.5 rounded-xl bg-amber-500 text-black text-xs font-bold shrink-0 pressable cursor-pointer"
+          >
+            Enable
+          </button>
+        </div>
+      )}
 
       {/* Edit Routine Inset Form */}
       {editingReminder && (

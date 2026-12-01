@@ -20,6 +20,7 @@ import {
 } from '../../services/authService';
 import { useBackHandler, BackPriority } from '../../hooks/useBackHandler';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
+import { useProcessingOverlay } from '../../contexts/ProcessingOverlayContext';
 
 export interface EmailAuthModalProps {
   isOpen: boolean;
@@ -40,6 +41,7 @@ export const EmailAuthModal: React.FC<EmailAuthModalProps> = ({
   initialMode = 'signin',
   onAuthenticated
 }) => {
+  const { withProcessing } = useProcessingOverlay();
   const [mode, setMode] = useState<AuthMode>(initialMode);
   const [signupStep, setSignupStep] = useState<'credentials' | 'otp'>('credentials');
   const [forgotStep, setForgotStep] = useState<'email' | 'otp'>('email');
@@ -116,13 +118,22 @@ export const EmailAuthModal: React.FC<EmailAuthModalProps> = ({
 
     setIsBusy(true);
     try {
-      const session = await signInWithEmailPassword(
-        email.trim().toLowerCase(),
-        password,
-        campusId || '',
-        { deferGuestMigration }
+      await withProcessing(
+        {
+          message: 'Signing In • Please wait',
+          submessage: 'Verifying your account and restoring data',
+          minVisibleMs: 250
+        },
+        async () => {
+          const session = await signInWithEmailPassword(
+            email.trim().toLowerCase(),
+            password,
+            campusId || '',
+            { deferGuestMigration }
+          );
+          await onAuthenticated(session, { authMode: 'signin' });
+        }
       );
-      await onAuthenticated(session, { authMode: 'signin' });
     } catch (err: unknown) {
       setErrorMsg((err as { message?: string })?.message || 'Unable to sign in. Please check your email and password.');
     } finally {
@@ -152,7 +163,14 @@ export const EmailAuthModal: React.FC<EmailAuthModalProps> = ({
 
     setIsBusy(true);
     try {
-      const res = await sendEmailAuthOtp(email.trim().toLowerCase(), 'signup');
+      const res = await withProcessing(
+        {
+          message: 'Sending Verification Code',
+          submessage: 'Dispatching 6-digit OTP to your email',
+          minVisibleMs: 250
+        },
+        () => sendEmailAuthOtp(email.trim().toLowerCase(), 'signup')
+      );
       if (!res.success) {
         setErrorMsg(res.error || res.message || 'Could not send verification code.');
         return;
@@ -181,14 +199,23 @@ export const EmailAuthModal: React.FC<EmailAuthModalProps> = ({
 
     setIsBusy(true);
     try {
-      const session = await createAccountWithEmailPassword(
-        email.trim().toLowerCase(),
-        password,
-        cleanOtp,
-        campusId || '',
-        { deferGuestMigration }
+      await withProcessing(
+        {
+          message: 'Creating Account • Please wait',
+          submessage: 'Verifying code and setting up your student profile',
+          minVisibleMs: 250
+        },
+        async () => {
+          const session = await createAccountWithEmailPassword(
+            email.trim().toLowerCase(),
+            password,
+            cleanOtp,
+            campusId || '',
+            { deferGuestMigration }
+          );
+          await onAuthenticated(session, { authMode: 'signup' });
+        }
       );
-      await onAuthenticated(session, { authMode: 'signup' });
     } catch (err: unknown) {
       setErrorMsg((err as { message?: string })?.message || 'Verification failed. Please check the 6-digit code.');
     } finally {
@@ -208,7 +235,14 @@ export const EmailAuthModal: React.FC<EmailAuthModalProps> = ({
 
     setIsBusy(true);
     try {
-      const res = await sendEmailAuthOtp(email.trim().toLowerCase(), purpose);
+      const res = await withProcessing(
+        {
+          message: 'Resending Code • Please wait',
+          submessage: 'Sending a fresh 6-digit code to your email',
+          minVisibleMs: 250
+        },
+        () => sendEmailAuthOtp(email.trim().toLowerCase(), purpose)
+      );
       if (res.success) {
         setInfoMsg(res.message || 'A new 6-digit code has been sent to your email.');
       } else {
@@ -235,7 +269,14 @@ export const EmailAuthModal: React.FC<EmailAuthModalProps> = ({
 
     setIsBusy(true);
     try {
-      const res = await sendEmailAuthOtp(email.trim().toLowerCase(), 'password_change');
+      const res = await withProcessing(
+        {
+          message: 'Sending Reset Code',
+          submessage: 'Dispatching 6-digit password reset code',
+          minVisibleMs: 250
+        },
+        () => sendEmailAuthOtp(email.trim().toLowerCase(), 'password_change')
+      );
       if (!res.success) {
         setErrorMsg(res.error || res.message || 'Could not send reset code.');
         return;
@@ -275,17 +316,33 @@ export const EmailAuthModal: React.FC<EmailAuthModalProps> = ({
     setIsBusy(true);
     try {
       const cleanEmail = email.trim().toLowerCase();
-      const res = await confirmPasswordWithEmailOtp(cleanEmail, cleanOtp, password);
+      const res = await withProcessing(
+        {
+          message: 'Updating Password • Please wait',
+          submessage: 'Verifying reset code and securing account',
+          minVisibleMs: 250
+        },
+        () => confirmPasswordWithEmailOtp(cleanEmail, cleanOtp, password)
+      );
       if (!res.success) {
         setErrorMsg(res.error || res.message || 'Invalid or expired reset code.');
         return;
       }
 
       try {
-        const session = await signInWithEmailPassword(cleanEmail, password, campusId || '', {
-          deferGuestMigration
-        });
-        await onAuthenticated(session, { authMode: 'signin' });
+        await withProcessing(
+          {
+            message: 'Signing In • Please wait',
+            submessage: 'Logging in with your updated password',
+            minVisibleMs: 250
+          },
+          async () => {
+            const session = await signInWithEmailPassword(cleanEmail, password, campusId || '', {
+              deferGuestMigration
+            });
+            await onAuthenticated(session, { authMode: 'signin' });
+          }
+        );
       } catch {
         setMode('signin');
         setForgotStep('email');

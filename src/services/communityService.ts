@@ -32,7 +32,7 @@ export interface CommunityPost {
   authorAvatar?: string | null;
   authorTag?: string | null;
   campusId: string;
-  category: 'discussion' | 'lost_found' | 'buy_sell' | 'events' | string;
+  category: 'discussion' | 'academic' | 'campus_life' | 'lost_found' | 'reviewer_swap' | 'general' | 'buy_sell' | 'events' | string;
   title?: string | null;
   content: string;
   imageUrl?: string | null;
@@ -50,16 +50,18 @@ export interface CommunityPost {
 const COMMUNITY_API_URL = 'https://skweladabaw.kurzyrio.site/api/community.php';
 
 /**
- * Fetch visible community posts feed with optional category/campus filters
+ * Fetch visible community posts feed with error propagation for UI retry states
  */
-export async function fetchCommunityPosts(params?: {
+export async function fetchCommunityFeed(params?: {
   category?: string;
   campusId?: string;
   search?: string;
   userId?: string;
-}): Promise<CommunityPost[]> {
+}): Promise<{ posts: CommunityPost[]; error: string | null }> {
   const query = new URLSearchParams();
-  if (params?.category && params.category !== 'all') query.set('category', params.category);
+  if (params?.category && params.category !== 'all' && params.category !== 'my_campus') {
+    query.set('category', params.category);
+  }
   if (params?.campusId && params.campusId !== 'all') query.set('campus_id', params.campusId);
   if (params?.search) query.set('search', params.search);
   if (params?.userId) query.set('uid', params.userId);
@@ -79,23 +81,42 @@ export async function fetchCommunityPosts(params?: {
       if (response.status === 200 && response.data) {
         const body = typeof response.data === 'string' ? JSON.parse(response.data) : response.data;
         if (body?.success && Array.isArray(body.posts)) {
-          return body.posts as CommunityPost[];
+          return { posts: body.posts as CommunityPost[], error: null };
         }
+        return { posts: [], error: body?.error || 'Unable to load community posts right now.' };
       }
-    } else {
-      const res = await fetch(url, { cache: 'no-store' });
-      if (res.ok) {
-        const body = await res.json();
-        if (body?.success && Array.isArray(body.posts)) {
-          return body.posts as CommunityPost[];
-        }
-      }
+      return { posts: [], error: `Server returned HTTP ${response.status}` };
     }
-  } catch (err) {
-    console.warn('Failed to load community posts:', err);
-  }
 
-  return [];
+    const res = await fetch(url, { cache: 'no-store' });
+    const body = await res.json().catch(() => null);
+    if (res.ok && body?.success && Array.isArray(body.posts)) {
+      return { posts: body.posts as CommunityPost[], error: null };
+    }
+    return {
+      posts: [],
+      error: body?.error || (res.ok ? 'Unexpected community feed response.' : `HTTP ${res.status}`)
+    };
+  } catch (err: any) {
+    console.warn('Failed to load community posts:', err);
+    return {
+      posts: [],
+      error: err?.message || 'Could not reach community server. Check your connection.'
+    };
+  }
+}
+
+/**
+ * Fetch visible community posts feed with optional category/campus filters
+ */
+export async function fetchCommunityPosts(params?: {
+  category?: string;
+  campusId?: string;
+  search?: string;
+  userId?: string;
+}): Promise<CommunityPost[]> {
+  const res = await fetchCommunityFeed(params);
+  return res.posts;
 }
 
 /**

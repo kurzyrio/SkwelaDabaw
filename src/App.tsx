@@ -16,6 +16,8 @@ import { initOverlayLifecycle } from './services/eagleOverlayService';
 import { ExitToast } from './components/common/ExitToast';
 import { AnnouncementPopupModal } from './components/announcements/AnnouncementPopupModal';
 import { openGooglePlayStore } from './services/updateService';
+import { checkPlayFlexibleUpdate } from './services/playInAppUpdateService';
+import { PlayUpdateRestartBanner } from './components/common/PlayUpdateRestartBanner';
 import { PopupAnnouncement, fetchActivePopupAnnouncement, isAnnouncementSnoozed } from './services/announcementService';
 import { fetchDavaoWeather } from './services/weatherService';
 import { db, initializeDatabaseWithSeedData } from './db';
@@ -45,7 +47,7 @@ import {
 import { restoreUserData, syncLocalDataToCloud, queueCloudSync, syncCloudDataBiDirectional, getFirebaseIdToken, hasPendingLocalSync } from './services/cloudSyncService';
 import { flushPendingSync } from './services/taskSyncService';
 import { verifyProfileIntegrity, ProfileVerificationState, saveLocalUserRecord } from './services/userService';
-import { requestNotificationPermission, refreshUnremovableClassNotification, scheduleAllClassSchedulesReminders, scheduleCommuteAndEasterNotifications, initOngoingNotificationLoop } from './services/notificationService';
+import { requestNotificationPermission, refreshUnremovableClassNotification, scheduleAllClassSchedulesReminders, scheduleAllDayReminders, scheduleCommuteAndEasterNotifications, initOngoingNotificationLoop } from './services/notificationService';
 import { useScheduleAlarm } from './hooks/useScheduleAlarm';
 import { useBackHandler } from './hooks/useBackHandler';
 import { useAntiSnooperEasterEgg } from './hooks/useAntiSnooperEasterEgg';
@@ -61,6 +63,7 @@ import { subscribeToPwaUpdates, applyPwaUpdate } from './services/pwaLifecycle';
 import { IosInstallGuideModal, isIosInstallGuideSnoozed, snoozeIosInstallGuide } from './components/pwa/IosInstallGuideModal';
 import { isAndroidNative, isIosDevice, isStandalonePwa } from './utils/platform';
 import { CoachMarkProvider } from './contexts/CoachMarkContext';
+import type { CoachMarkScreenId } from './data/coachMarkTours';
 
 const JeepRouteFinder = React.lazy(() =>
   import('./components/jeep/JeepRouteFinder').then((m) => ({ default: m.JeepRouteFinder }))
@@ -125,6 +128,7 @@ export type AppView = 'main' | 'settings' | 'about' | 'changelog' | 'feedback' |
 const WidgetDexieSync: React.FC = React.memo(() => {
   const liveSchedules = useLiveQuery(() => db.schedules.toArray(), []);
   const liveTasks = useLiveQuery(() => db.tasks.toArray(), []);
+  const liveRoutines = useLiveQuery(() => db.dayReminders.toArray(), []);
 
   useEffect(() => {
     if (liveSchedules) {
@@ -142,6 +146,13 @@ const WidgetDexieSync: React.FC = React.memo(() => {
       syncTasksToWidgets(liveTasks);
     }
   }, [liveTasks]);
+
+  useEffect(() => {
+    if (liveRoutines) {
+      syncRoutinesToWidgets(liveRoutines);
+      scheduleAllDayReminders(liveRoutines).catch(() => {});
+    }
+  }, [liveRoutines]);
 
   useEffect(() => {
     return initOngoingNotificationLoop();
@@ -179,6 +190,7 @@ export function App() {
   const [pwaUpdateReady, setPwaUpdateReady] = useState<boolean>(false);
   const [isIosInstallGuideOpen, setIsIosInstallGuideOpen] = useState<boolean>(false);
   const hasAutoTriggeredIosGuideRef = useRef<boolean>(false);
+  const hasCheckedPlayLaunchUpdateRef = useRef<boolean>(false);
 
   const { activeAlert, dismissAlert } = useScheduleAlarm();
 
@@ -254,6 +266,49 @@ export function App() {
     }
     return false;
   }, [tabHistory, activeTab]);
+
+  const handleReplayTutorialScreen = useCallback(
+    (screenId: CoachMarkScreenId) => {
+      forceUnlockBodyScroll();
+      if (screenId === 'import_schedule') {
+        navigateToView('import-schedule');
+        return;
+      }
+      if (screenId === 'about' || screenId === 'changelog' || screenId === 'feedback' || screenId === 'settings') {
+        navigateToView(screenId);
+        return;
+      }
+
+      if (screenId.startsWith('jeep_')) {
+        const subTab = screenId.replace('jeep_', '');
+        try {
+          sessionStorage.setItem('skweladabaw_pending_jeep_subtab', subTab);
+        } catch {}
+        navigateToTab('jeep');
+        setTimeout(() => {
+          window.dispatchEvent(new CustomEvent('skweladabaw_jeep_subtab', { detail: subTab }));
+        }, 120);
+        return;
+      }
+
+      const tabMap: Partial<Record<CoachMarkScreenId, NavigationTab>> = {
+        schedule: 'schedule',
+        tasks: 'tasks',
+        tools: 'tools',
+        chat: 'chat',
+        community: 'community',
+        announcements: 'announcements',
+        calendar: 'calendar',
+        gpa: 'gpa',
+        spots: 'spots',
+        budget: 'budget',
+        emergency: 'emergency',
+        weather: 'weather'
+      };
+      navigateToTab(tabMap[screenId] || 'schedule');
+    },
+    [navigateToTab, navigateToView]
+  );
 
   // Back Button Navigation Handlers (Prioritized LIFO)
   useBackHandler(
@@ -379,6 +434,14 @@ export function App() {
       }
       scheduleCommuteAndEasterNotifications(safeScheds).catch(() => {});
     }).catch(console.warn);
+
+    db.dayReminders.toArray().then((routines) => {
+      const safeRoutines = routines || [];
+      syncRoutinesToWidgets(safeRoutines);
+      if (safeRoutines.length > 0) {
+        scheduleAllDayReminders(safeRoutines).catch(console.warn);
+      }
+    }).catch(console.warn);
   }, []);
 
   // Initialize PWA lifecycle, foreground sync coordinator, OAuth redirect recovery, and iOS storage guard
@@ -413,6 +476,49 @@ export function App() {
     return () => {
       stopPwa();
       unsubscribeUpdates();
+    };
+  }, []);
+
+  // Google Play Flexible In-App Updates: launch check once overlays clear
+  useEffect(() => {
+    if (!isAndroidNative()) return;
+    if (hasCheckedPlayLaunchUpdateRef.current) return;
+    if (showSplashScreen || isOnboardingOpen || Boolean(activeAnnouncement)) return;
+    if (appConfig?.maintenance?.enabled && !isMaintenanceBypassed) return;
+
+    const timer = setTimeout(() => {
+      hasCheckedPlayLaunchUpdateRef.current = true;
+      checkPlayFlexibleUpdate({ trigger: 'launch' }).catch(() => {});
+    }, 2500);
+
+    return () => clearTimeout(timer);
+  }, [showSplashScreen, isOnboardingOpen, activeAnnouncement, appConfig?.maintenance?.enabled, isMaintenanceBypassed]);
+
+  // Google Play Flexible In-App Updates: re-check InstallStatus.DOWNLOADED on foreground resume
+  useEffect(() => {
+    if (!isAndroidNative()) return;
+    let isDisposed = false;
+    let appStateHandle: { remove: () => Promise<void> } | null = null;
+
+    Promise.resolve(
+      CapApp.addListener('appStateChange', ({ isActive }) => {
+        if (!isDisposed && isActive) {
+          checkPlayFlexibleUpdate({ trigger: 'resume' }).catch(() => {});
+        }
+      })
+    )
+      .then((handle) => {
+        if (isDisposed) {
+          handle?.remove?.().catch(() => {});
+        } else {
+          appStateHandle = handle;
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      isDisposed = true;
+      appStateHandle?.remove?.().catch(() => {});
     };
   }, []);
 
@@ -811,22 +917,24 @@ export function App() {
       }
     }
 
-    try {
-      Promise.resolve(
-        CapApp.addListener('appUrlOpen', (data) => {
-          if (data?.url) {
-            handleUrl(data.url);
+    if (Capacitor.isNativePlatform()) {
+      try {
+        Promise.resolve(
+          CapApp.addListener('appUrlOpen', (data) => {
+            if (data?.url) {
+              handleUrl(data.url);
+            }
+          })
+        ).then((handle) => {
+          if (isDisposed) {
+            handle?.remove?.();
+          } else {
+            appUrlListenerHandle = handle;
           }
-        })
-      ).then((handle) => {
-        if (isDisposed) {
-          handle?.remove?.();
-        } else {
-          appUrlListenerHandle = handle;
-        }
-      }).catch((err) => console.warn('CapApp appUrlOpen listener error:', err));
-    } catch (err) {
-      console.warn('CapApp appUrlOpen listener error:', err);
+        }).catch((err) => console.warn('CapApp appUrlOpen listener error:', err));
+      } catch (err) {
+        console.warn('CapApp appUrlOpen listener error:', err);
+      }
     }
 
     const handleResume = async () => {
@@ -848,7 +956,8 @@ export function App() {
           syncScheduleToWidgets(allSchedules),
           syncTasksToWidgets(allTasks),
           syncRoutinesToWidgets(allRoutines),
-          refreshUnremovableClassNotification(allSchedules)
+          refreshUnremovableClassNotification(allSchedules),
+          scheduleAllDayReminders(allRoutines)
         ]);
       } catch (err) {
         console.warn('Widget & notification resume sync error:', err);
@@ -1046,6 +1155,7 @@ export function App() {
                 onOpenAbout={() => navigateToView('about')}
                 onOpenChangelog={() => navigateToView('changelog')}
                 onOpenFeedback={() => navigateToView('feedback')}
+                onReplayTutorialScreen={handleReplayTutorialScreen}
               />
             </Suspense>
           </ErrorBoundary>
@@ -1354,12 +1464,14 @@ export function App() {
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <span className="font-bold text-xs text-[var(--text-primary)] truncate">{activeAlert.subjectCode}</span>
-                  <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#FF9F0A]/20 text-[#FF9F0A]">
-                    Starts in {activeAlert.minutesLeft}m
+                  <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#FF9F0A]/20 text-[#FF9F0A] shrink-0">
+                    {activeAlert.isRoutine ? 'Routine Now' : `Starts in ${activeAlert.minutesLeft}m`}
                   </span>
                 </div>
                 <p className="text-[11px] text-[var(--text-secondary)] truncate">
-                  {activeAlert.subjectName} • {activeAlert.room ? `Room ${activeAlert.room}` : 'Campus'} • {activeAlert.startTime}
+                  {activeAlert.isRoutine
+                    ? `${activeAlert.subjectName}${activeAlert.notes ? ` • ${activeAlert.notes}` : ''} • ${activeAlert.startTime}`
+                    : `${activeAlert.subjectName} • ${activeAlert.room ? `Room ${activeAlert.room}` : 'Campus'} • ${activeAlert.startTime}`}
                 </p>
               </div>
             </div>
@@ -1439,6 +1551,17 @@ export function App() {
         onClose={() => setPendingThemeInstallId(null)}
         onThemeEquipped={(newId) => setTheme(newId)}
       />
+
+      {/* Google Play Flexible In-App Update Restart Banner (Android Native Only) */}
+      {isAndroidNative() && (
+        <PlayUpdateRestartBanner
+          hidden={
+            showSplashScreen ||
+            isOnboardingOpen ||
+            Boolean(appConfig?.maintenance?.enabled && !isMaintenanceBypassed)
+          }
+        />
+      )}
 
       {/* PWA Service Worker Update Ready Prompt (Web/PWA only) */}
       {pwaUpdateReady && !Capacitor.isNativePlatform() && !showSplashScreen && (

@@ -823,7 +823,14 @@ export const StudentCommunityChat: React.FC<StudentCommunityChatProps> = ({
         payloadJson: JSON.stringify(routeData)
       };
 
-      const sentMsg = await sendChannelMessage(rawMessage, isOnline, userSession?.uid);
+      const sentMsg = await withProcessing(
+        {
+          message: 'Sharing Route Card',
+          submessage: 'Posting jeepney route to community chat',
+          minVisibleMs: 200
+        },
+        () => sendChannelMessage(rawMessage, isOnline, userSession?.uid)
+      );
       if (sentMsg.id) {
         localSentIdsRef.current.add(sentMsg.id);
       }
@@ -876,7 +883,14 @@ export const StudentCommunityChat: React.FC<StudentCommunityChatProps> = ({
         payloadJson: JSON.stringify(alertData)
       };
 
-      const sentMsg = await sendChannelMessage(rawMessage, isOnline, userSession?.uid);
+      const sentMsg = await withProcessing(
+        {
+          message: 'Posting Commute Alert',
+          submessage: 'Sending traffic advisory to students',
+          minVisibleMs: 200
+        },
+        () => sendChannelMessage(rawMessage, isOnline, userSession?.uid)
+      );
       if (sentMsg.id) {
         localSentIdsRef.current.add(sentMsg.id);
       }
@@ -924,7 +938,14 @@ export const StudentCommunityChat: React.FC<StudentCommunityChatProps> = ({
         payloadJson: JSON.stringify(spot)
       };
 
-      const sentMsg = await sendChannelMessage(rawMessage, isOnline, userSession?.uid);
+      const sentMsg = await withProcessing(
+        {
+          message: 'Sharing Study Spot',
+          submessage: 'Posting study spot card to chat',
+          minVisibleMs: 200
+        },
+        () => sendChannelMessage(rawMessage, isOnline, userSession?.uid)
+      );
       if (sentMsg.id) {
         localSentIdsRef.current.add(sentMsg.id);
       }

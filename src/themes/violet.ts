@@ -20,6 +20,7 @@ export const violetTheme: ThemeConfig = {
     '--text-primary': '#1E1B4B',
     '--text-secondary': '#6D28D9',
     '--text-tertiary': '#8B5CF6',
+    '--text-muted': '#7C3AED',
     '--nav-bg': 'rgba(255, 255, 255, 0.92)',
     '--header-bg': 'rgba(245, 243, 255, 0.92)',
     '--btn-primary-bg': '#7C3AED',
@@ -30,6 +31,10 @@ export const violetTheme: ThemeConfig = {
     '--modal-bg': '#FFFFFF',
     '--modal-overlay': 'rgba(30, 27, 75, 0.45)',
     '--card-shadow': '0 4px 20px -2px rgba(124, 58, 237, 0.08)',
-    '--accent-color': '#7C3AED'
+    '--accent-color': '#7C3AED',
+    '--brand-primary': '#7C3AED',
+    '--brand-contrast': '#FFFFFF',
+    '--border-color': '#EDE9FE',
+    '--input-border': '#DDD6FE'
   }
 };

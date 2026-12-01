@@ -62,6 +62,11 @@ import { isAndroidNative, isStandalonePwa } from '../../utils/platform';
 import { UpNextClassCard } from './UpNextClassCard';
 import { PushReminderOptInCard } from '../pwa/PushReminderOptInCard';
 import { useScreenCoachMarks } from '../../contexts/CoachMarkContext';
+import {
+  detectSingleScheduleIssues,
+  SingleScheduleValidationResult
+} from '../../utils/scheduleConflictUtils';
+import { ScheduleConflictModal } from './ScheduleConflictModal';
 
 const PUSH_PROMPT_DISMISSED_UNTIL_KEY = 'skweladabaw_schedule_push_prompt_dismissed_until';
 const PUSH_PROMPT_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -135,7 +140,7 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ onOpenImport }
   useEffect(() => {
     if (!isMoreMenuOpen) return;
     const handleClickOutside = (e: MouseEvent | TouchEvent) => {
-      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
+      if (e.target instanceof Node && moreMenuRef.current && !moreMenuRef.current.contains(e.target)) {
         setIsMoreMenuOpen(false);
       }
     };
@@ -145,6 +150,11 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ onOpenImport }
   const [editingSchedule, setEditingSchedule] = useState<ClassSchedule | null>(null);
   const [scheduleToDelete, setScheduleToDelete] = useState<ClassSchedule | null>(null);
   const [timePickerTarget, setTimePickerTarget] = useState<'start' | 'end' | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [pendingSingleConflict, setPendingSingleConflict] = useState<{
+    candidate: ClassSchedule;
+    validation: SingleScheduleValidationResult;
+  } | null>(null);
 
   // Quick Search & Live Clock Refresh State
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -689,6 +699,8 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ onOpenImport }
 
   const openAddModal = () => {
     setEditingSchedule(null);
+    setFormError(null);
+    setPendingSingleConflict(null);
     setOfrCode('');
     setSubjectCode('');
     setSubjectName('');
@@ -716,6 +728,8 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ onOpenImport }
 
   const openEditModal = (item: ClassSchedule) => {
     setEditingSchedule(item);
+    setFormError(null);
+    setPendingSingleConflict(null);
     setOfrCode(item.ofrCode || '');
     setSubjectCode(item.subjectCode);
     setSubjectName(item.subjectName);
@@ -736,6 +750,8 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ onOpenImport }
 
   const openDuplicateModal = (item: ClassSchedule) => {
     setEditingSchedule(null);
+    setFormError(null);
+    setPendingSingleConflict(null);
     setOfrCode(item.ofrCode || '');
     setSubjectCode(item.subjectCode);
     setSubjectName(item.subjectName);
@@ -754,8 +770,95 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ onOpenImport }
     setIsModalOpen(true);
   };
 
+  const commitScheduleSave = async (data: ClassSchedule, replaceIds?: number[]) => {
+    if (actionLockRef.current) return;
+    actionLockRef.current = true;
+    const isEditing = Boolean(editingSchedule?.id);
+    const editId = editingSchedule?.id;
+
+    try {
+      await withProcessing(
+        {
+          message: isEditing ? 'Updating Class • Please wait' : 'Saving Class • Please wait',
+          submessage: 'Syncing timetable, alarms, and widgets',
+          minVisibleMs: 250
+        },
+        async () => {
+          const userSession = getSavedSession();
+          const targetUid = userSession.isLoggedIn && userSession.uid ? userSession.uid : undefined;
+
+          if (replaceIds && replaceIds.length > 0) {
+            for (const rid of replaceIds) {
+              if (editId && rid === editId) continue;
+              const existingRec = await db.schedules.get(rid).catch(() => undefined);
+              if (existingRec?.uuid) {
+                recordSyncDeletion(
+                  'schedules',
+                  existingRec.uuid,
+                  targetUid,
+                  existingRec.updatedAt || existingRec.createdAt
+                );
+              }
+              await db.schedules.delete(rid);
+              cancelScheduleReminder(rid).catch(() => {});
+            }
+          }
+
+          if (data.uuid) {
+            clearSyncDeletion('schedules', data.uuid, targetUid);
+          }
+
+          if (editId) {
+            await db.schedules.update(editId, data as any);
+            if (data.reminderMinutes && data.reminderMinutes > 0) {
+              await scheduleClassScheduleReminder({ ...data, id: editId });
+            } else {
+              await cancelScheduleReminder(editId);
+            }
+          } else {
+            const id = await db.schedules.add(data);
+            if (data.reminderMinutes && data.reminderMinutes > 0) {
+              await scheduleClassScheduleReminder({ ...data, id: Number(id) });
+            }
+          }
+
+          // Sync to account-scoped local cache & cloud
+          try {
+            localStorage.removeItem(scopedKey('skweladabaw_explicit_empty_schedules', targetUid));
+            localStorage.removeItem('skweladabaw_explicit_empty_schedules');
+            const allNow = await db.schedules.toArray();
+            const cacheKey = userSession.isLoggedIn && userSession.uid
+              ? `skweladabaw_cached_schedules_${userSession.uid}`
+              : 'skweladabaw_cached_schedules_guest';
+            localStorage.setItem(cacheKey, JSON.stringify(allNow));
+            refreshUnremovableClassNotification(allNow);
+            syncScheduleToWidgets(allNow);
+            if (userSession.isLoggedIn && userSession.uid) {
+              backupSchedulesToCloud(
+                userSession.uid,
+                allNow,
+                Boolean(replaceIds && replaceIds.length > 0),
+                userSession
+              );
+            }
+          } catch (_) {}
+        }
+      );
+
+      setPendingSingleConflict(null);
+      setFormError(null);
+      setIsModalOpen(false);
+    } catch (err) {
+      console.warn('Error saving schedule:', err);
+      setFormError('Could not save this class. Please try again.');
+    } finally {
+      actionLockRef.current = false;
+    }
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError(null);
     if (!subjectCode.trim() || selectedDays.length === 0) return;
 
     const now = new Date().toISOString();
@@ -780,41 +883,26 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ onOpenImport }
       syncStatus: 'pending'
     };
 
-    const userSession = getSavedSession();
-    const targetUid = userSession.isLoggedIn && userSession.uid ? userSession.uid : undefined;
-    clearSyncDeletion('schedules', recordUuid, targetUid);
+    const validation = detectSingleScheduleIssues(
+      data,
+      schedules,
+      editingSchedule?.id,
+      editingSchedule?.uuid
+    );
 
-    if (editingSchedule?.id) {
-      await db.schedules.update(editingSchedule.id, data as any);
-      if (reminderMinutes && reminderMinutes > 0) {
-        await scheduleClassScheduleReminder({ ...data, id: editingSchedule.id });
-      } else {
-        await cancelScheduleReminder(editingSchedule.id);
-      }
-    } else {
-      const id = await db.schedules.add(data);
-      if (reminderMinutes && reminderMinutes > 0) {
-        await scheduleClassScheduleReminder({ ...data, id: Number(id) });
-      }
+    if (validation.isInvalidTimeRange) {
+      setFormError('End time must be after start time.');
+      playEagleSound('alert');
+      return;
     }
 
-    // Sync to account-scoped local cache & cloud
-    try {
-      localStorage.removeItem(scopedKey('skweladabaw_explicit_empty_schedules', targetUid));
-      localStorage.removeItem('skweladabaw_explicit_empty_schedules');
-      const allNow = await db.schedules.toArray();
-      const cacheKey = userSession.isLoggedIn && userSession.uid
-        ? `skweladabaw_cached_schedules_${userSession.uid}`
-        : 'skweladabaw_cached_schedules_guest';
-      localStorage.setItem(cacheKey, JSON.stringify(allNow));
-      refreshUnremovableClassNotification(allNow);
-      syncScheduleToWidgets(allNow);
-      if (userSession.isLoggedIn && userSession.uid) {
-        backupSchedulesToCloud(userSession.uid, allNow, false, userSession);
-      }
-    } catch (_) {}
+    if (validation.duplicates.length > 0 || validation.conflicts.length > 0) {
+      setPendingSingleConflict({ candidate: data, validation });
+      playEagleSound('alert');
+      return;
+    }
 
-    setIsModalOpen(false);
+    await commitScheduleSave(data);
   };
 
   const handleConfirmDelete = async () => {
@@ -1644,6 +1732,13 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ onOpenImport }
                 </div>
               </div>
 
+              {formError && (
+                <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/25 text-rose-500 text-xs font-semibold flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{formError}</span>
+                </div>
+              )}
+
               {/* Room & Building */}
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
@@ -1853,10 +1948,35 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ onOpenImport }
         title={timePickerTarget === 'start' ? 'Select Start Time' : 'Select End Time'}
         initialTime={timePickerTarget === 'start' ? startTime : endTime}
         onSelectTime={(time24) => {
+          setFormError(null);
           if (timePickerTarget === 'start') {
             setStartTime(time24);
           } else {
             setEndTime(time24);
+          }
+        }}
+      />
+
+      {/* MANUAL CREATE / EDIT DUPLICATE & CONFLICT PROMPT */}
+      <ScheduleConflictModal
+        mode="single"
+        isOpen={Boolean(pendingSingleConflict)}
+        candidate={pendingSingleConflict?.candidate || null}
+        validation={pendingSingleConflict?.validation || null}
+        onCancel={() => setPendingSingleConflict(null)}
+        onReplaceExisting={
+          pendingSingleConflict && pendingSingleConflict.validation.duplicates.length > 0
+            ? () => {
+                const dupIds = pendingSingleConflict.validation.duplicates
+                  .map((d) => d.existing.id)
+                  .filter((id): id is number => typeof id === 'number');
+                commitScheduleSave(pendingSingleConflict.candidate, dupIds);
+              }
+            : undefined
+        }
+        onSaveAnyway={() => {
+          if (pendingSingleConflict) {
+            commitScheduleSave(pendingSingleConflict.candidate);
           }
         }}
       />

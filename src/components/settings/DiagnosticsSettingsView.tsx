@@ -21,8 +21,10 @@ import {
   checkAndFlushOnlineLogs,
   getNetworkConnectionType
 } from '../../services/errorTelemetryService';
+import { useProcessingOverlay } from '../../contexts/ProcessingOverlayContext';
 
 export const DiagnosticsSettingsView: React.FC = () => {
+  const { withProcessing } = useProcessingOverlay();
   const [telemetryEnabled, setTelemetryEnabledState] = useState<boolean>(() => isTelemetryEnabled());
   const [allowCellular, setAllowCellularState] = useState<boolean>(() => isAllowCellularEnabled());
   const [counts, setCounts] = useState<{ offline: number; online: number }>({ offline: 0, online: 0 });
@@ -65,8 +67,18 @@ export const DiagnosticsSettingsView: React.FC = () => {
   const handleManualFlush = async () => {
     setIsFlushing(true);
     try {
-      const offResult = await flushOfflineLogs();
-      const onResult = await checkAndFlushOnlineLogs(true);
+      const { offResult, onResult } = await withProcessing(
+        {
+          message: 'Uploading Diagnostic Logs',
+          submessage: 'Sending queued anonymous crash reports',
+          minVisibleMs: 250
+        },
+        async () => {
+          const off = await flushOfflineLogs();
+          const on = await checkAndFlushOnlineLogs(true);
+          return { offResult: off, onResult: on };
+        }
+      );
       refreshState();
       if (offResult || onResult) {
         showToast('Successfully synced diagnostic logs');

@@ -7,6 +7,7 @@ import {
   initializeNotificationChannels, 
   refreshUnremovableClassNotification,
   scheduleAllClassSchedulesReminders,
+  scheduleAllDayReminders,
   scheduleCommuteAndEasterNotifications
 } from '../../services/notificationService';
 import { CURRENT_APP_VERSION } from '../../services/updateService';
@@ -66,6 +67,10 @@ export const BayaniSplashScreen: React.FC<BayaniSplashScreenProps> = ({
             const allSchedules = await db.schedules.toArray();
             if (allSchedules && allSchedules.length > 0) {
               await scheduleAllClassSchedulesReminders(allSchedules);
+            }
+            const allRoutines = await db.dayReminders.toArray();
+            if (allRoutines && allRoutines.length > 0) {
+              await scheduleAllDayReminders(allRoutines);
             }
             await scheduleCommuteAndEasterNotifications(allSchedules);
             await refreshUnremovableClassNotification(allSchedules);

@@ -36,6 +36,10 @@
   --modal-overlay: rgba(0, 0, 0, 0.45);
   --card-shadow: 0 2px 10px -1px rgba(0, 0, 0, 0.06);
   --accent-color: #007AFF;
+  --brand-primary: #007AFF;
+  --brand-contrast: #FFFFFF;
+  --border-color: #E5E5EA;
+  --input-border: #D1D1D6;
 }
 
 html.dark, :root.dark {
@@ -64,6 +68,10 @@ html.dark, :root.dark {
   --modal-overlay: rgba(0, 0, 0, 0.75);
   --card-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.5);
   --accent-color: #30D158;
+  --brand-primary: #30D158;
+  --brand-contrast: #000000;
+  --border-color: #2C2C2E;
+  --input-border: #38383A;
 }
 
 @layer base {
@@ -189,7 +197,7 @@ html:not(.dark) .border-zinc-700 {
 /* Universal Light Mode High-Contrast Text Rules:
    Adapts .text-white on dark backgrounds to var(--text-primary) (#000000) in Light Mode,
    while safely preserving text on primary dark buttons and solid colored badges. */
-html:not(.dark) .text-white:not(.btn-primary-ios):not(.btn-primary-ios *):not(.btn-3d):not(.btn-3d *):not(button.bg-black):not(button.bg-black *):not([class*="bg-blue-"]):not([class*="bg-blue-"] *):not([class*="bg-emerald-"]):not([class*="bg-emerald-"] *):not([class*="bg-red-"]):not([class*="bg-red-"] *):not([class*="bg-amber-"]):not([class*="bg-amber-"] *):not([class*="bg-purple-"]):not([class*="bg-purple-"] *):not([class*="bg-indigo-"]):not([class*="bg-indigo-"] *):not([class*="bg-cyan-"]):not([class*="bg-cyan-"] *):not([class*="bg-teal-"]):not([class*="bg-teal-"] *):not(.badge-white-text):not(.text-white-force) {
+html:not(.dark) .text-white:not(.btn-primary-ios):not(.btn-primary-ios *):not(.btn-3d):not(.btn-3d *):not(button.bg-black):not(button.bg-black *):not([class*="bg-black"]):not([class*="bg-black"] *):not([class*="bg-blue-"]):not([class*="bg-blue-"] *):not([class*="bg-sky-"]):not([class*="bg-sky-"] *):not([class*="bg-emerald-"]):not([class*="bg-emerald-"] *):not([class*="bg-red-"]):not([class*="bg-red-"] *):not([class*="bg-rose-"]):not([class*="bg-rose-"] *):not([class*="bg-amber-"]):not([class*="bg-amber-"] *):not([class*="bg-orange-"]):not([class*="bg-orange-"] *):not([class*="bg-purple-"]):not([class*="bg-purple-"] *):not([class*="bg-violet-"]):not([class*="bg-violet-"] *):not([class*="bg-pink-"]):not([class*="bg-pink-"] *):not([class*="bg-indigo-"]):not([class*="bg-indigo-"] *):not([class*="bg-cyan-"]):not([class*="bg-cyan-"] *):not([class*="bg-teal-"]):not([class*="bg-teal-"] *):not([class*="bg-[#FF453A]"]):not([class*="bg-[#FF453A]"] *):not([class*="bg-[#30D158]"]):not([class*="bg-[#30D158]"] *):not([class*="bg-neutral-9"]):not([class*="bg-neutral-9"] *):not([class*="bg-gradient-"]):not([class*="bg-gradient-"] *):not(.badge-white-text):not(.text-white-force) {
   color: var(--text-primary) !important;
 }
 

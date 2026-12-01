@@ -312,13 +312,13 @@ export const UpNextClassCard: React.FC = () => {
             className="flex items-center gap-2.5 text-left min-w-0 flex-1 py-1 px-1.5 -mx-1.5 rounded-xl hover:bg-[var(--nested-bg)] transition-colors cursor-pointer pressable"
           >
             <span
-              className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition-colors ${
+              className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${
                 isTaskDone
-                  ? 'bg-emerald-500 border-emerald-500 text-white'
-                  : 'border-[var(--card-border)] bg-[var(--nested-bg)] text-transparent'
+                  ? 'bg-[#30D158] border-[#30D158] text-white'
+                  : 'border-[var(--text-secondary)]/65 bg-[var(--card-bg)] text-transparent'
               }`}
             >
-              <Check className="w-3.5 h-3.5 stroke-[3]" />
+              <Check className="w-3 h-3 stroke-[3]" />
             </span>
             <div className="min-w-0 flex-1">
               <p

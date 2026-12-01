@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import { App } from '@capacitor/app';
 
 export const BackPriority = {
@@ -34,30 +35,26 @@ class NavigationManager {
     if (this.isInitialized) return;
     this.isInitialized = true;
 
-    // Listen to native Android back button via Capacitor
-    try {
-      App.addListener('backButton', ({ canGoBack }) => {
-        this.dispatchBackPress(canGoBack);
-      });
-    } catch (e) {
-      console.warn('Capacitor App backButton listener registration:', e);
+    if (typeof window === 'undefined') return;
+
+    // Listen to native Android back button via Capacitor only on native builds
+    if (Capacitor.isNativePlatform()) {
+      try {
+        App.addListener('backButton', ({ canGoBack }) => {
+          this.dispatchBackPress(canGoBack);
+        });
+      } catch (e) {
+        console.warn('Capacitor App backButton listener registration:', e);
+      }
     }
 
-    // Listen to web browser popstate (history navigation)
-    window.addEventListener('popstate', (e) => {
-      const handled = this.dispatchBackPress(true);
+    // Listen to web browser popstate (history navigation) without trapping root Back
+    window.addEventListener('popstate', () => {
+      const handled = this.dispatchBackPress(true, { minPriority: BackPriority.TAB });
       if (handled) {
-        // Prevent browser from reloading or going to arbitrary external URL
         window.history.pushState(null, '', window.location.href);
       }
     });
-
-    // Ensure there is at least one history entry for popstate interception
-    try {
-      window.history.pushState(null, '', window.location.href);
-    } catch {
-      // Ignored in strict environments
-    }
   }
 
   /**
@@ -75,7 +72,16 @@ class NavigationManager {
       timestamp: Date.now(),
     };
 
+    const hadOverRootHandler = !Capacitor.isNativePlatform() && priority > BackPriority.ROOT && !this.handlers.some((h) => h.priority > BackPriority.ROOT);
     this.handlers.push(entry);
+
+    if (hadOverRootHandler && typeof window !== 'undefined') {
+      try {
+        window.history.pushState(null, '', window.location.href);
+      } catch {
+        // Ignore in restricted environments
+      }
+    }
 
     return () => {
       this.unregister(id);
@@ -92,14 +98,17 @@ class NavigationManager {
   /**
    * Dispatch back press event down the prioritized LIFO chain
    */
-  public dispatchBackPress(canGoBackNative = false): boolean {
+  public dispatchBackPress(canGoBackNative = false, opts?: { minPriority?: number }): boolean {
+    const minPriority = opts?.minPriority ?? BackPriority.ROOT;
     // Sort handlers: higher priority first; if equal priority, newer timestamp first (LIFO)
-    const sorted = [...this.handlers].sort((a, b) => {
-      if (b.priority !== a.priority) {
-        return b.priority - a.priority;
-      }
-      return b.timestamp - a.timestamp;
-    });
+    const sorted = [...this.handlers]
+      .filter((h) => h.priority >= minPriority)
+      .sort((a, b) => {
+        if (b.priority !== a.priority) {
+          return b.priority - a.priority;
+        }
+        return b.timestamp - a.timestamp;
+      });
 
     for (const item of sorted) {
       try {
@@ -122,6 +131,10 @@ class NavigationManager {
    * Arm double-tap exit prompt
    */
   public armExit(timeoutMs = 2000): boolean {
+    if (!Capacitor.isNativePlatform()) {
+      return false;
+    }
+
     if (this.exitArmed) {
       // Second tap received within window -> cleanly exit app
       this.disarmExit();

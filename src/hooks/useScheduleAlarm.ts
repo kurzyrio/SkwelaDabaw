@@ -11,6 +11,8 @@ export interface ActiveAlarmAlert {
   building?: string;
   startTime: string;
   minutesLeft: number;
+  isRoutine?: boolean;
+  notes?: string;
 }
 
 const DAY_NAME_MAP: DayOfWeek[] = [
@@ -43,7 +45,10 @@ export function useScheduleAlarm() {
         const currentTotalMinutes = currentHour * 60 + currentMin;
         const dateKey = `${now.toISOString().split('T')[0]}`;
 
-        const schedules = await db.schedules.toArray();
+        const [schedules, routines] = await Promise.all([
+          db.schedules.toArray(),
+          db.dayReminders.toArray()
+        ]);
         if (isCancelled) return;
 
         const todaySchedules = schedules.filter((s) => {
@@ -77,6 +82,35 @@ export function useScheduleAlarm() {
                 building: schedule.building,
                 startTime: schedule.startTime,
                 minutesLeft: diffMinutes
+              });
+            }
+          }
+        }
+
+        // Foreground & Web/PWA fallback alerts for Weekly / Daily Routine alarms
+        const todayRoutines = routines.filter(
+          (r) => r.enabled && (r.dayOfWeek === 'Everyday' || r.dayOfWeek === currentDay)
+        );
+        for (const routine of todayRoutines) {
+          if (!routine.time) continue;
+          const [rHourStr, rMinStr] = routine.time.split(':');
+          const rHour = parseInt(rHourStr, 10);
+          const rMin = parseInt(rMinStr, 10);
+          if (isNaN(rHour) || isNaN(rMin)) continue;
+
+          const routineMinutes = rHour * 60 + rMin;
+          if (currentTotalMinutes === routineMinutes) {
+            const routineKey = `routine-${dateKey}-${routine.id ?? routine.uuid ?? routine.title}-${routine.time}`;
+            if (!alertedIdsRef.current.has(routineKey)) {
+              alertedIdsRef.current.add(routineKey);
+              newlyTriggered.push({
+                id: routineKey,
+                subjectCode: routine.dayOfWeek === 'Everyday' ? 'Daily Routine' : `${routine.dayOfWeek} Routine`,
+                subjectName: routine.title,
+                startTime: routine.time,
+                minutesLeft: 0,
+                isRoutine: true,
+                notes: routine.notes
               });
             }
           }

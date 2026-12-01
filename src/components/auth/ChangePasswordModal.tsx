@@ -4,6 +4,7 @@ import { AlertCircle, CheckCircle2, Eye, EyeOff, KeyRound, Loader2, Mail, X } fr
 import { confirmPasswordWithEmailOtp, sendEmailAuthOtp } from '../../services/authService';
 import { useBackHandler, BackPriority } from '../../hooks/useBackHandler';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
+import { useProcessingOverlay } from '../../contexts/ProcessingOverlayContext';
 
 export interface ChangePasswordModalProps {
   isOpen: boolean;
@@ -20,6 +21,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
   hasPassword,
   onSuccess
 }) => {
+  const { withProcessing } = useProcessingOverlay();
   const [step, setStep] = useState<'request' | 'verify'>('request');
   const [otpCode, setOtpCode] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -66,7 +68,14 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
 
     setIsBusy(true);
     try {
-      const res = await sendEmailAuthOtp(cleanEmail, 'password_change');
+      const res = await withProcessing(
+        {
+          message: 'Sending Email Code',
+          submessage: 'Dispatching 6-digit verification OTP',
+          minVisibleMs: 250
+        },
+        () => sendEmailAuthOtp(cleanEmail, 'password_change')
+      );
       if (!res.success) {
         setErrorMsg(res.error || res.message || 'Unable to send verification code.');
         return;
@@ -103,7 +112,14 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
 
     setIsBusy(true);
     try {
-      const res = await confirmPasswordWithEmailOtp(cleanEmail, cleanOtp, newPassword);
+      const res = await withProcessing(
+        {
+          message: 'Updating Password • Please wait',
+          submessage: 'Verifying OTP and securing your account',
+          minVisibleMs: 250
+        },
+        () => confirmPasswordWithEmailOtp(cleanEmail, cleanOtp, newPassword)
+      );
       if (!res.success) {
         setErrorMsg(res.error || res.message || 'Could not update password. Check your verification code.');
         return;

@@ -52,6 +52,11 @@
 -keep class com.google.firebase.** { *; }
 -dontwarn com.google.firebase.**
 
+# Keep Google Play In-App Updates (Play Core & Capawesome AppUpdate Plugin)
+-keep class com.google.android.play.core.** { *; }
+-dontwarn com.google.android.play.core.**
+-keep class io.capawesome.capacitorjs.plugins.appupdate.** { *; }
+
 # Suppress optional unused third-party auth providers in capacitor-firebase-authentication
 -dontwarn com.facebook.**
 -dontwarn twitter4j.**

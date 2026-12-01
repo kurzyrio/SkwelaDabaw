@@ -31,6 +31,10 @@ export const darkTheme: ThemeConfig = {
     '--modal-bg': '#1A1A1A',
     '--modal-overlay': 'rgba(0, 0, 0, 0.75)',
     '--card-shadow': '0 4px 20px -2px rgba(0, 0, 0, 0.5)',
-    '--accent-color': '#30D158'
+    '--accent-color': '#30D158',
+    '--brand-primary': '#30D158',
+    '--brand-contrast': '#000000',
+    '--border-color': '#2C2C2E',
+    '--input-border': '#38383A'
   }
 };

@@ -17,10 +17,60 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_DATA: ChangelogRelease[] = [
   {
+    version: '1.14.1.0',
+    releaseDate: 'December 2, 2026',
+    title: 'Schedule Conflict Prompts, App Tutorials Page & Reliability Fixes',
+    isLatest: true,
+    tagline: 'Adds timetable duplicate/conflict checks, a dedicated App Tutorials page, clearer Task Mark Done controls, Google Play Flexible In-App Updates, and key Android fixes.',
+    highlights: [
+      'Google Play Flexible In-App Updates download seamlessly in the background with a clean restart banner',
+      'Duplicate and time-conflict prompts protect your timetable when creating, editing, or importing classes',
+      'Dedicated App Tutorials page in Settings with immediate replay and per-screen walkthrough launchers',
+      'Clearer Mark Done task buttons with Undo, fixed daily Routine alarms, natural-fit announcement posters, and broader loading overlays'
+    ],
+    items: [
+      {
+        type: 'feature',
+        title: 'Google Play Flexible In-App Updates',
+        description: 'Newer Play Store updates now prompt natively inside the app, download quietly in the background, and show a minimalist Restart banner when ready.'
+      },
+      {
+        type: 'feature',
+        title: 'Schedule Duplicate & Conflict Prompts',
+        description: 'Creating, editing, or importing classes now flags exact duplicates and overlapping times with options to edit, skip conflicts, replace, or save anyway.'
+      },
+      {
+        type: 'ui',
+        title: 'Dedicated App Tutorials Page',
+        description: 'Moved tutorial controls into a dedicated Settings → App Tutorials page with progress tracking, instant Replay All, and per-screen walkthrough launchers.'
+      },
+      {
+        type: 'ui',
+        title: 'Clearer Task Mark Done Controls',
+        description: 'Upgraded task checkboxes for high contrast in Light and Dark themes, added explicit Mark Done / Done buttons with an Undo toast, and added a completion toggle in Edit Task.'
+      },
+      {
+        type: 'ui',
+        title: 'Screen-Adaptive Announcement Posters',
+        description: 'Announcement banners now fit naturally to every screen without blank side gaps, with tap-to-zoom fullscreen viewing.'
+      },
+      {
+        type: 'fix',
+        title: 'Daily Routine Alarms & Android Dropdown Crash Fix',
+        description: 'Fixed daily Routine notifications so Everyday alarms fire at their exact scheduled time, added automatic rescheduling on launch/resume, and fixed a dropdown resize crash.'
+      },
+      {
+        type: 'improvement',
+        title: 'Consistent Loading Overlays',
+        description: 'Added loading indicators across saves, QR image scans, email/OTP sign-in, exports, timetable GPA sync, and weather refreshes.'
+      }
+    ]
+  },
+  {
     version: '1.14.0.0',
     releaseDate: 'November 30, 2026',
     title: 'Interactive Spotlight Guides Across Every Screen',
-    isLatest: true,
+    isLatest: false,
     tagline: 'Introduces first-time interactive Coach Marks spotlights across every tab, transit tool, and student utility.',
     highlights: [
       'Interactive spotlight walkthroughs highlight key buttons and features on first visit',

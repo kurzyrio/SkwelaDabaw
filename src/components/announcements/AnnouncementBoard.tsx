@@ -49,6 +49,7 @@ export const AnnouncementBoard: React.FC<AnnouncementBoardProps> = ({
   });
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [viewingImage, setViewingImage] = useState<string | null>(null);
+  const [isSyncingCloud, setIsSyncingCloud] = useState<boolean>(true);
 
   useBackHandler(
     Boolean(viewingImage),
@@ -70,17 +71,22 @@ export const AnnouncementBoard: React.FC<AnnouncementBoardProps> = ({
   // Sync cloud bulletins on mount
   useEffect(() => {
     let isMounted = true;
-    fetchAllAnnouncements(userSession?.campusId).then((cloudItems) => {
-      if (!isMounted || cloudItems.length === 0) return;
-      setAnnouncements((prev) => {
-        const map = new Map<string, DavaoAnnouncement>();
-        cloudItems.forEach((item) => map.set(item.id, item));
-        prev.forEach((item) => {
-          if (!map.has(item.id)) map.set(item.id, item);
+    setIsSyncingCloud(true);
+    fetchAllAnnouncements(userSession?.campusId)
+      .then((cloudItems) => {
+        if (!isMounted || cloudItems.length === 0) return;
+        setAnnouncements((prev) => {
+          const map = new Map<string, DavaoAnnouncement>();
+          cloudItems.forEach((item) => map.set(item.id, item));
+          prev.forEach((item) => {
+            if (!map.has(item.id)) map.set(item.id, item);
+          });
+          return Array.from(map.values());
         });
-        return Array.from(map.values());
+      })
+      .finally(() => {
+        if (isMounted) setIsSyncingCloud(false);
       });
-    });
     return () => { isMounted = false; };
   }, [userSession?.campusId]);
 
@@ -144,9 +150,17 @@ export const AnnouncementBoard: React.FC<AnnouncementBoardProps> = ({
       <div className="p-5 sm:p-6 rounded-3xl bg-[var(--card-bg)] border border-[var(--card-border)] space-y-2">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-1">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold bg-[var(--nested-bg)] text-[var(--text-primary)] border border-[var(--nested-border)]">
-              <Megaphone className="w-3.5 h-3.5" />
-              <span>Davao Student Bulletins</span>
+            <div className="flex items-center gap-2 flex-wrap">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold bg-[var(--nested-bg)] text-[var(--text-primary)] border border-[var(--nested-border)]">
+                <Megaphone className="w-3.5 h-3.5" />
+                <span>Davao Student Bulletins</span>
+              </div>
+              {isSyncingCloud && (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-semibold bg-sky-500/10 text-sky-500 border border-sky-500/20">
+                  <span className="w-2.5 h-2.5 rounded-full border-2 border-sky-500/30 border-t-sky-500 animate-spin" />
+                  <span>Updating</span>
+                </span>
+              )}
             </div>
             <h2 className="text-lg sm:text-xl font-bold tracking-tight text-[var(--text-primary)] pt-1">
               Campus Advisories &amp; Alerts
@@ -297,19 +311,19 @@ export const AnnouncementBoard: React.FC<AnnouncementBoardProps> = ({
                   </p>
                 </div>
 
-                {/* Poster Image if present */}
+                {/* Poster Image if present — screen-adaptive natural fit with zero void/blank bars */}
                 {ann.imageData && (
                   <div
                     onClick={(e) => {
                       e.stopPropagation();
                       setViewingImage(ann.imageData || null);
                     }}
-                    className="w-full rounded-2xl overflow-hidden max-h-72 sm:max-h-80 bg-black/5 dark:bg-white/5 border border-[var(--nested-border)] flex items-center justify-center cursor-pointer pressable"
+                    className="mx-auto w-fit max-w-full rounded-2xl overflow-hidden border border-[var(--nested-border)] cursor-pointer pressable"
                   >
                     <img
                       src={ann.imageData}
                       alt={ann.title}
-                      className="w-full h-auto max-h-72 sm:max-h-80 object-cover rounded-2xl"
+                      className="block max-w-full max-h-[60vh] w-auto h-auto select-none"
                       loading="lazy"
                     />
                   </div>

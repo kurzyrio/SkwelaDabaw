@@ -31,6 +31,10 @@ export const lightTheme: ThemeConfig = {
     '--modal-bg': '#FFFFFF',
     '--modal-overlay': 'rgba(0, 0, 0, 0.45)',
     '--card-shadow': '0 2px 10px -1px rgba(0, 0, 0, 0.06)',
-    '--accent-color': '#007AFF'
+    '--accent-color': '#007AFF',
+    '--brand-primary': '#007AFF',
+    '--brand-contrast': '#FFFFFF',
+    '--border-color': '#E5E5EA',
+    '--input-border': '#D1D1D6'
   }
 };

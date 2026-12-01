@@ -71,14 +71,23 @@ export const TaskManager: React.FC = () => {
       ? customSubject.trim().toUpperCase() 
       : newSubject.trim().toUpperCase();
 
-    await createTask({
-      title: newTitle.trim(),
-      subjectCode: finalSubjectCode || undefined,
-      dueDate: newDueDate,
-      priority: newPriority,
-      notes: newNotes.trim() || undefined,
-      reminderOption: newReminderOption
-    });
+    await withProcessing(
+      {
+        message: 'Saving Task • Please wait',
+        submessage: 'Adding assignment and syncing',
+        minVisibleMs: 220
+      },
+      async () => {
+        await createTask({
+          title: newTitle.trim(),
+          subjectCode: finalSubjectCode || undefined,
+          dueDate: newDueDate,
+          priority: newPriority,
+          notes: newNotes.trim() || undefined,
+          reminderOption: newReminderOption
+        });
+      }
+    );
 
     setNewTitle('');
     setNewSubject('');
@@ -164,14 +173,23 @@ export const TaskManager: React.FC = () => {
       ? customSubject.trim().toUpperCase() 
       : newSubject.trim().toUpperCase();
 
-    await updateTask(editingTask, {
-      title: newTitle.trim(),
-      subjectCode: finalSubjectCode || undefined,
-      dueDate: newDueDate,
-      priority: newPriority,
-      notes: newNotes.trim() || undefined,
-      reminderOption: newReminderOption
-    });
+    await withProcessing(
+      {
+        message: 'Updating Task • Please wait',
+        submessage: 'Saving changes and syncing',
+        minVisibleMs: 220
+      },
+      async () => {
+        await updateTask(editingTask, {
+          title: newTitle.trim(),
+          subjectCode: finalSubjectCode || undefined,
+          dueDate: newDueDate,
+          priority: newPriority,
+          notes: newNotes.trim() || undefined,
+          reminderOption: newReminderOption
+        });
+      }
+    );
 
     setEditingTask(null);
     setNewTitle('');
@@ -180,13 +198,16 @@ export const TaskManager: React.FC = () => {
     setNewNotes('');
   };
 
+  const isTaskDone = (t: TaskItem): boolean => Boolean(t.is_completed ?? t.completed);
+
   const filteredTasks = tasks.filter((t) => {
-    if (filter === 'pending') return !t.completed;
-    if (filter === 'completed') return t.completed;
+    const done = isTaskDone(t);
+    if (filter === 'pending') return !done;
+    if (filter === 'completed') return done;
     return true;
   });
 
-  const pendingCount = tasks.filter((t) => !t.completed).length;
+  const pendingCount = tasks.filter((t) => !isTaskDone(t)).length;
 
   const formatDateDisplay = (dateStr: string) => {
     try {
@@ -594,20 +615,23 @@ export const TaskManager: React.FC = () => {
             <p>Mabuhay! You are all caught up, Dabawenyo!</p>
           </div>
         ) : (
-          filteredTasks.map((t) => (
+          filteredTasks.map((t) => {
+            const done = isTaskDone(t);
+            return (
             <div
-              key={t.id}
-              className={`p-4 rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)] hover:border-[var(--card-border)] transition-all flex items-start justify-between gap-3 pressable ${
-                t.completed ? 'opacity-60' : ''
+              key={t.id ?? t.uuid}
+              className={`p-4 rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)] hover:border-[var(--card-hover-border)] transition-all flex items-start justify-between gap-3 ${
+                done ? 'opacity-75' : ''
               }`}
             >
               <div className="flex items-start gap-3 flex-1 min-w-0">
                 <button
                   type="button"
                   onClick={() => toggleTask(t)}
-                  className="mt-0.5 text-[var(--text-primary)] hover:opacity-80 transition-opacity"
+                  aria-label={done ? `Mark "${t.title}" as pending` : `Mark "${t.title}" as done`}
+                  className="mt-0.5 p-1 -m-1 text-[var(--text-primary)] hover:opacity-80 transition-opacity cursor-pointer shrink-0"
                 >
-                  {t.completed ? (
+                  {done ? (
                     <CheckCircle2 className="w-5 h-5 text-[#30D158]" />
                   ) : (
                     <Circle className="w-5 h-5 text-[var(--text-secondary)]" />
@@ -615,7 +639,7 @@ export const TaskManager: React.FC = () => {
                 </button>
 
                 <div className="space-y-1 min-w-0 flex-1">
-                  <p className={`text-sm font-semibold text-[var(--text-primary)] truncate ${t.completed ? 'line-through text-[var(--text-secondary)]' : ''}`}>
+                  <p className={`text-sm font-semibold text-[var(--text-primary)] truncate ${done ? 'line-through text-[var(--text-secondary)]' : ''}`}>
                     {t.title}
                   </p>
                   <div className="flex items-center gap-2 flex-wrap text-xs text-[var(--text-secondary)]">
@@ -641,6 +665,17 @@ export const TaskManager: React.FC = () => {
               <div className="flex items-center gap-1 shrink-0">
                 <button
                   type="button"
+                  onClick={() => toggleTask(t)}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-colors pressable cursor-pointer ${
+                    done
+                      ? 'bg-[#30D158]/15 text-[#30D158] border border-[#30D158]/30'
+                      : 'bg-[var(--nested-bg)] text-[var(--text-primary)] border border-[var(--card-border)] hover:border-[#30D158]/50'
+                  }`}
+                >
+                  {done ? 'Done' : 'Mark Done'}
+                </button>
+                <button
+                  type="button"
                   onClick={() => handleOpenEditTask(t)}
                   className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--nested-bg)] transition-colors pressable"
                   title="Edit Task"
@@ -663,7 +698,8 @@ export const TaskManager: React.FC = () => {
                 </button>
               </div>
             </div>
-          ))
+            );
+          })
         )}
       </div>
 

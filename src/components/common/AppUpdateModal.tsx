@@ -21,16 +21,21 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
   
   const [isDownloading, setIsDownloading] = useState(false);
 
+  const isNative = Capacitor.isNativePlatform();
+
   const handleDownloadUpdate = () => {
     if (isDownloading) return;
     setIsDownloading(true);
     playEagleSound('success');
 
-    openGooglePlayStore();
-
-    setTimeout(() => {
-      setIsDownloading(false);
-    }, 3000);
+    if (isNative) {
+      openGooglePlayStore();
+      setTimeout(() => {
+        setIsDownloading(false);
+      }, 3000);
+    } else if (typeof window !== 'undefined') {
+      window.location.reload();
+    }
   };
 
   const handleNotNow = () => {
@@ -140,9 +145,11 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
               <Download className="w-4 h-4" />
             )}
             <span>
-              {isDownloading
-                ? 'Opening Download...'
-                : `Download Update${updateInfo.sizeFormatted ? ` • ${updateInfo.sizeFormatted}` : ''}`}
+              {isNative
+                ? (isDownloading
+                    ? 'Opening Download...'
+                    : `Download Update${updateInfo.sizeFormatted ? ` • ${updateInfo.sizeFormatted}` : ''}`)
+                : (isDownloading ? 'Refreshing Web App...' : 'Refresh Web App')}
             </span>
           </button>
 

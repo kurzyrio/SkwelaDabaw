@@ -31,6 +31,10 @@ export const oledTheme: ThemeConfig = {
     '--modal-bg': '#080808',
     '--modal-overlay': 'rgba(0, 0, 0, 0.9)',
     '--card-shadow': '0 4px 20px -2px rgba(0, 0, 0, 0.9)',
-    '--accent-color': '#FFFFFF'
+    '--accent-color': '#FFFFFF',
+    '--brand-primary': '#FFFFFF',
+    '--brand-contrast': '#000000',
+    '--border-color': '#1F1F1F',
+    '--input-border': '#242424'
   }
 };

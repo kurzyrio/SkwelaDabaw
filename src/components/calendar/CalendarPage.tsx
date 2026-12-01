@@ -318,26 +318,30 @@ export const CalendarPage: React.FC = () => {
               No assignment deadlines due on this day.
             </div>
           ) : (
-            tasksOnSelectedDay.map((task) => (
+            tasksOnSelectedDay.map((task) => {
+              const done = Boolean(task.is_completed ?? task.completed);
+              return (
               <div
-                key={task.id}
+                key={task.id ?? task.uuid}
                 className={`p-3.5 rounded-2xl bg-[var(--nested-bg)] border border-[var(--nested-border)] flex items-center justify-between gap-3 ${
-                  task.completed ? 'opacity-60' : ''
+                  done ? 'opacity-70' : ''
                 }`}
               >
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3 min-w-0 flex-1">
                   <button
+                    type="button"
                     onClick={() => toggleTask(task)}
-                    className="text-[var(--text-primary)] hover:opacity-80"
+                    aria-label={done ? `Mark "${task.title}" as pending` : `Mark "${task.title}" as done`}
+                    className="p-1 -m-1 text-[var(--text-primary)] hover:opacity-80 cursor-pointer shrink-0"
                   >
-                    {task.completed ? (
+                    {done ? (
                       <CheckCircle2 className="w-5 h-5 text-[#30D158]" />
                     ) : (
                       <Circle className="w-5 h-5 text-[var(--text-secondary)]" />
                     )}
                   </button>
-                  <div>
-                    <h5 className={`text-xs font-bold text-[var(--text-primary)] ${task.completed ? 'line-through text-[var(--text-secondary)]' : ''}`}>
+                  <div className="min-w-0">
+                    <h5 className={`text-xs font-bold text-[var(--text-primary)] truncate ${done ? 'line-through text-[var(--text-secondary)]' : ''}`}>
                       {task.title}
                     </h5>
                     {task.subjectCode && (
@@ -347,8 +351,20 @@ export const CalendarPage: React.FC = () => {
                     )}
                   </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => toggleTask(task)}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0 cursor-pointer pressable ${
+                    done
+                      ? 'bg-[#30D158]/15 text-[#30D158] border border-[#30D158]/30'
+                      : 'bg-[var(--card-bg)] text-[var(--text-primary)] border border-[var(--card-border)]'
+                  }`}
+                >
+                  {done ? 'Done' : 'Mark Done'}
+                </button>
               </div>
-            ))
+              );
+            })
           )}
         </div>
       </div>

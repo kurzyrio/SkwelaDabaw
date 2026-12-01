@@ -8,6 +8,7 @@
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { DavaoAnnouncement } from '../data/davaoAnnouncements';
 import { getFirebaseIdToken } from './cloudSyncService';
+import { formatServerDate } from '../utils/dateUtils';
 
 export interface PopupAnnouncement {
   id: number;
@@ -155,7 +156,7 @@ export async function fetchAllAnnouncements(campusId?: string): Promise<DavaoAnn
           source: r.authorName || 'SkwelaDabaw Admin',
           sourceAvatar: '📢',
           targetCampus: r.campusId || 'all',
-          date: r.createdAt ? new Date(r.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : 'Recent',
+          date: formatServerDate(r.createdAt, { month: 'short', day: 'numeric' }, 'Recent'),
           urgency,
           summary: r.content,
           fullContent: r.content,

@@ -14,11 +14,13 @@ export const AnnouncementPopupModal: React.FC<AnnouncementPopupModalProps> = ({
   announcement,
   onClose
 }) => {
-  // Dismiss modal on Android physical Back press
-  useBackHandler(true, onClose, BackPriority.MODAL, 'announcement_popup');
-
   const [dontShowToday, setDontShowToday] = useState(false);
   const [imageError, setImageError] = useState(false);
+  const [isLightboxOpen, setIsLightboxOpen] = useState(false);
+
+  // Dismiss lightbox first if open, then modal on Android physical Back press
+  useBackHandler(isLightboxOpen, () => setIsLightboxOpen(false), BackPriority.POPUP, 'announcement_popup_lightbox');
+  useBackHandler(!isLightboxOpen, onClose, BackPriority.MODAL, 'announcement_popup');
 
   const handleClose = () => {
     if (dontShowToday) {
@@ -88,11 +90,11 @@ export const AnnouncementPopupModal: React.FC<AnnouncementPopupModalProps> = ({
       onClick={handleClose}
     >
       <div
-        className="relative w-full max-w-lg bg-[var(--modal-bg)] rounded-3xl border border-[var(--card-border)] shadow-2xl overflow-hidden p-5 sm:p-6 space-y-4 sheet-enter-spring max-h-[90vh] overflow-y-auto flex flex-col"
+        className="relative w-full max-w-lg bg-[var(--modal-bg)] rounded-3xl border border-[var(--card-border)] shadow-2xl overflow-hidden p-5 sm:p-6 gap-4 sheet-enter-spring max-h-[90vh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Header Row */}
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2">
             {getCategoryBadge()}
           </div>
@@ -107,39 +109,54 @@ export const AnnouncementPopupModal: React.FC<AnnouncementPopupModalProps> = ({
           </button>
         </div>
 
-        {/* Poster / Photo stored in MySQL */}
-        {announcement.imageData && !imageError && (
-          <div className="w-full rounded-2xl overflow-hidden bg-black/5 dark:bg-white/5 border border-[var(--card-border)] flex items-center justify-center max-h-72 sm:max-h-80">
-            <img
-              src={announcement.imageData}
-              alt={announcement.title}
-              onError={() => setImageError(true)}
-              className="w-full h-auto max-h-72 sm:max-h-80 object-contain rounded-2xl select-none"
-              loading="lazy"
-            />
-          </div>
-        )}
-
-        {/* Title & Body */}
-        <div className="space-y-2">
-          <h3 className="text-lg sm:text-xl font-bold text-[var(--text-primary)] tracking-tight leading-snug">
-            {announcement.title}
-          </h3>
-
-          <div className="text-xs sm:text-sm text-[var(--text-secondary)] whitespace-pre-line leading-relaxed max-h-48 overflow-y-auto pr-1">
-            {announcement.content}
-          </div>
-
-          {announcement.authorName && (
-            <p className="text-[11px] text-[var(--text-tertiary,var(--text-secondary))] pt-1 flex items-center gap-1.5 opacity-80">
-              <Calendar className="w-3 h-3" />
-              <span>Posted by {announcement.authorName}</span>
-            </p>
+        {/* Scrollable Poster + Copy Body */}
+        <div className="flex-1 min-h-0 overflow-y-auto space-y-4 pr-0.5">
+          {/* Screen-Adaptive Natural-Fit Poster (hugs artwork with zero void/blank bars) */}
+          {announcement.imageData && !imageError && (
+            <div
+              onClick={() => setIsLightboxOpen(true)}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setIsLightboxOpen(true);
+                }
+              }}
+              aria-label="View full announcement image"
+              className="mx-auto w-fit max-w-full shrink-0 rounded-2xl overflow-hidden border border-[var(--card-border)] cursor-pointer pressable"
+            >
+              <img
+                src={announcement.imageData}
+                alt={announcement.title}
+                onError={() => setImageError(true)}
+                className="block max-w-full max-h-[54vh] sm:max-h-[58vh] w-auto h-auto select-none"
+                loading="lazy"
+              />
+            </div>
           )}
+
+          {/* Title & Body */}
+          <div className="space-y-2">
+            <h3 className="text-lg sm:text-xl font-bold text-[var(--text-primary)] tracking-tight leading-snug">
+              {announcement.title}
+            </h3>
+
+            <div className="text-xs sm:text-sm text-[var(--text-secondary)] whitespace-pre-line leading-relaxed">
+              {announcement.content}
+            </div>
+
+            {announcement.authorName && (
+              <p className="text-[11px] text-[var(--text-tertiary,var(--text-secondary))] pt-1 flex items-center gap-1.5 opacity-80">
+                <Calendar className="w-3 h-3" />
+                <span>Posted by {announcement.authorName}</span>
+              </p>
+            )}
+          </div>
         </div>
 
         {/* Action Button & Snooze Checkbox */}
-        <div className="space-y-3 pt-2 mt-auto">
+        <div className="space-y-3 pt-1 shrink-0">
           {announcement.actionUrl && (
             <button
               type="button"
@@ -175,6 +192,39 @@ export const AnnouncementPopupModal: React.FC<AnnouncementPopupModalProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Tap-to-Zoom Fullscreen Lightbox */}
+      {isLightboxOpen && announcement.imageData && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4 pt-[max(3.5rem,calc(env(safe-area-inset-top)+2.75rem))] pb-[max(1rem,env(safe-area-inset-bottom))] bg-black/90 backdrop-blur-md animate-fade-in"
+          onClick={(e) => {
+            e.stopPropagation();
+            setIsLightboxOpen(false);
+          }}
+        >
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setIsLightboxOpen(false);
+            }}
+            aria-label="Close full image preview"
+            className="fixed top-[max(1rem,env(safe-area-inset-top))] right-[max(1rem,env(safe-area-inset-right))] z-10 p-2.5 rounded-full bg-white/15 hover:bg-white/25 text-white cursor-pointer transition-colors"
+          >
+            <X className="w-6 h-6" />
+          </button>
+          <div
+            className="relative max-w-2xl max-h-full flex items-center justify-center"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <img
+              src={announcement.imageData}
+              alt={announcement.title}
+              className="max-w-full max-h-[84vh] w-auto h-auto object-contain rounded-2xl shadow-2xl"
+            />
+          </div>
+        </div>
+      )}
     </div>,
     document.body
   );

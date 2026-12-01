@@ -14,6 +14,7 @@ import confetti from 'canvas-confetti';
 import { PageIntroGuide } from '../common/PageIntroGuide';
 import { CustomSelect } from '../common/CustomSelect';
 import { useScreenCoachMarks } from '../../contexts/CoachMarkContext';
+import { useProcessingOverlay } from '../../contexts/ProcessingOverlayContext';
 
 type GradingScaleType = 'qpi-4.0' | '1.0-5.0' | 'percentage';
 
@@ -50,8 +51,10 @@ const STANDARD_NUMERICAL_OPTIONS = [
 
 export const GpaCalculatorPage: React.FC = () => {
   useScreenCoachMarks('gpa');
+  const { withProcessing } = useProcessingOverlay();
   const [gradingScale, setGradingScale] = useState<GradingScaleType>('1.0-5.0');
   const [courses, setCourses] = useState<CourseGradeRow[]>([]);
+  const [syncNotice, setSyncNotice] = useState<string | null>(null);
 
   // Simulator State
   const [showSimulator, setShowSimulator] = useState<boolean>(false);
@@ -83,10 +86,18 @@ export const GpaCalculatorPage: React.FC = () => {
 
   // Sync with user's Dexie class schedules
   const handleImportFromTimetable = async () => {
+    setSyncNotice(null);
     try {
-      const schedules = await db.schedules.toArray();
+      const schedules = await withProcessing(
+        {
+          message: 'Importing Timetable • Please wait',
+          submessage: 'Loading enrolled subjects for GPA calculation',
+          minVisibleMs: 250
+        },
+        () => db.schedules.toArray()
+      );
       if (!schedules || schedules.length === 0) {
-        alert('No classes found in your timetable yet. Add subjects in the Classes tab first!');
+        setSyncNotice('No classes found in your timetable yet. Add subjects in the Classes tab first.');
         return;
       }
 
@@ -107,9 +118,11 @@ export const GpaCalculatorPage: React.FC = () => {
       }));
 
       setCourses(newRows);
+      setSyncNotice(`Synced ${newRows.length} enrolled ${newRows.length === 1 ? 'subject' : 'subjects'} from timetable.`);
       confetti({ particleCount: 40, spread: 60 });
     } catch (err) {
       console.error('Failed to import schedules:', err);
+      setSyncNotice('Could not import subjects right now. Please try again.');
     }
   };
 
@@ -268,6 +281,12 @@ export const GpaCalculatorPage: React.FC = () => {
             <span>{showSimulator ? 'Hide Simulator' : 'Final Grade Simulator'}</span>
           </button>
         </div>
+
+        {syncNotice && (
+          <div className="p-3 rounded-2xl bg-[var(--nested-bg)] border border-[var(--card-border)] text-xs font-medium text-[var(--text-primary)] animate-fade-in">
+            {syncNotice}
+          </div>
+        )}
       </div>
 
       {/* FINAL GRADE SIMULATOR INSET CARD */}

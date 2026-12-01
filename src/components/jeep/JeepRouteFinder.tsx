@@ -30,9 +30,29 @@ export type JeepSubTab = 'hub' | 'map' | 'saved' | 'routes' | 'campuses' | 'fare
 export const JeepRouteFinder: React.FC<JeepRouteFinderProps> = ({ 
   onFullScreenChange 
 }) => {
-  // Active sub-page tab (defaults to the clean modular Hub)
-  const [activeSubTab, setActiveSubTab] = useState<JeepSubTab>('hub');
+  // Active sub-page tab (defaults to the clean modular Hub or pending tutorial subtab)
+  const [activeSubTab, setActiveSubTab] = useState<JeepSubTab>(() => {
+    try {
+      const pending = sessionStorage.getItem('skweladabaw_pending_jeep_subtab') as JeepSubTab | null;
+      if (pending && ['hub', 'map', 'saved', 'routes', 'campuses', 'fare', 'safety'].includes(pending)) {
+        sessionStorage.removeItem('skweladabaw_pending_jeep_subtab');
+        return pending;
+      }
+    } catch {}
+    return 'hub';
+  });
   const [isGuideOpen, setIsGuideOpen] = useState<boolean>(false);
+
+  useEffect(() => {
+    const handleSubTab = (e: any) => {
+      const target = e?.detail as JeepSubTab | undefined;
+      if (target && ['hub', 'map', 'saved', 'routes', 'campuses', 'fare', 'safety'].includes(target)) {
+        setActiveSubTab(target);
+      }
+    };
+    window.addEventListener('skweladabaw_jeep_subtab', handleSubTab);
+    return () => window.removeEventListener('skweladabaw_jeep_subtab', handleSubTab);
+  }, []);
 
   // Transit Data for routes directory and map
   const [features, setFeatures] = useState<GeoJsonFeature[]>([]);

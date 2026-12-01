@@ -1405,6 +1405,11 @@ export async function scheduleCommuteAndEasterNotifications(schedules?: ClassSch
   return scheduleIngatNotifications(schedules);
 }
 
+export function getRoutineNotificationId(reminderId: number): number {
+  const offset = reminderId % 3000;
+  return 85000 + offset; // Strictly within 85000..87999 (never collides with 88800 / 88888)
+}
+
 /**
  * Schedule a recurring day-of-week and time-specific routine reminder
  * e.g. "Wear PE uniform every Tuesday at 07:00"
@@ -1414,19 +1419,29 @@ export async function scheduleDayReminder(reminder: DayReminderItem): Promise<vo
 
   try {
     if (!Capacitor.isNativePlatform()) return;
+    const hasPermission = await checkNotificationPermission();
+    if (!hasPermission) {
+      console.warn('[notificationService] Notification permission not granted; routine alarm skipped.');
+      return;
+    }
+
     await initializeNotificationChannels();
 
     const [hourStr, minStr] = reminder.time.split(':');
     const hour = parseInt(hourStr, 10);
     const minute = parseInt(minStr, 10);
-    if (isNaN(hour) || isNaN(minute)) return;
+    if (isNaN(hour) || isNaN(minute) || hour < 0 || hour > 23 || minute < 0 || minute > 59) return;
 
     await cancelDayReminder(reminder.id);
 
     const isEveryday = reminder.dayOfWeek === 'Everyday';
-    const notifId = 85000 + (reminder.id % 9999);
+    const notifId = getRoutineNotificationId(reminder.id);
 
     if (isEveryday) {
+      // IMPORTANT: Do NOT set `every: 'day'` or `repeats: true` alongside `on`.
+      // In Capacitor's LocalNotificationManager.java, `every != null` short-circuits `on`
+      // and ignores `hour`/`minute` + `allowWhileIdle`. Using `on: { hour, minute, second: 0 }`
+      // uses exact DateMatch daily rescheduling with RTC_WAKEUP + allowWhileIdle.
       await LocalNotifications.schedule({
         notifications: [
           {
@@ -1435,11 +1450,10 @@ export async function scheduleDayReminder(reminder: DayReminderItem): Promise<vo
             body: `Every day at ${format12Hour(reminder.time)}${reminder.notes ? ` • ${reminder.notes}` : ''}`,
             channelId: NOTIFICATION_CHANNEL_ID,
             schedule: {
-              repeats: true,
-              every: 'day',
               on: {
                 hour,
-                minute
+                minute,
+                second: 0
               },
               allowWhileIdle: true
             },
@@ -1464,13 +1478,15 @@ export async function scheduleDayReminder(reminder: DayReminderItem): Promise<vo
               on: {
                 weekday,
                 hour,
-                minute
+                minute,
+                second: 0
               },
               allowWhileIdle: true
             },
             extra: {
               reminderId: reminder.id,
-              type: 'day_routine_reminder'
+              type: 'day_routine_reminder',
+              frequency: 'weekly'
             }
           }
         ]
@@ -1482,14 +1498,62 @@ export async function scheduleDayReminder(reminder: DayReminderItem): Promise<vo
 }
 
 /**
+ * Reconcile and re-schedule all enabled routine reminders (called on launch, resume, and cloud restore).
+ * Cancels stale/disabled routine alarms cleanly without touching class, task, or ongoing notifications.
+ */
+export async function scheduleAllDayReminders(reminders?: DayReminderItem[]): Promise<void> {
+  try {
+    if (!Capacitor.isNativePlatform()) return;
+    const hasPermission = await checkNotificationPermission();
+    if (!hasPermission) return;
+
+    const list = reminders !== undefined ? reminders : await db.dayReminders.toArray();
+    const enabledReminders = list.filter((r) => Boolean(r.id && r.enabled));
+    const activeIds = new Set(enabledReminders.map((r) => getRoutineNotificationId(r.id!)));
+
+    try {
+      const pending = await LocalNotifications.getPending();
+      const staleIds: { id: number }[] = [];
+      for (const notif of pending?.notifications || []) {
+        if (
+          notif.id === FOCUS_TIMER_NOTIFICATION_ID ||
+          notif.id === PERSISTENT_NEXT_CLASS_NOTIFICATION_ID
+        ) {
+          continue;
+        }
+        const isRoutineNotif =
+          notif.extra?.type === 'day_routine_reminder' ||
+          (notif.id >= 85000 && notif.id < 95000);
+        if (isRoutineNotif && !activeIds.has(notif.id)) {
+          staleIds.push({ id: notif.id });
+        }
+      }
+      if (staleIds.length > 0) {
+        await LocalNotifications.cancel({ notifications: staleIds });
+      }
+    } catch (pendingErr) {
+      console.warn('Error checking pending routine notifications:', pendingErr);
+    }
+
+    for (const reminder of enabledReminders) {
+      await scheduleDayReminder(reminder);
+    }
+  } catch (err) {
+    console.warn('Error scheduling all day reminders:', err);
+  }
+}
+
+/**
  * Cancel a scheduled recurring day routine reminder
  */
 export async function cancelDayReminder(reminderId: number): Promise<void> {
   try {
     if (!Capacitor.isNativePlatform()) return;
-    const notifId = 85000 + (reminderId % 9999);
+    const notifId = getRoutineNotificationId(reminderId);
+    const legacyId = 85000 + (reminderId % 9999);
+    const ids = notifId === legacyId ? [{ id: notifId }] : [{ id: notifId }, { id: legacyId }];
     await LocalNotifications.cancel({
-      notifications: [{ id: notifId }]
+      notifications: ids
     });
   } catch (err) {
     console.warn('Error cancelling day reminder:', err);

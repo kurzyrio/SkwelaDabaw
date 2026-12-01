@@ -24,7 +24,7 @@ import {
 import { 
   CommunityPost, 
   CommunityComment, 
-  fetchCommunityPosts, 
+  fetchCommunityFeed, 
   createCommunityPost, 
   toggleLikePost, 
   fetchPostComments, 
@@ -44,6 +44,7 @@ import { useBackHandler, BackPriority } from '../../hooks/useBackHandler';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 import { useProcessingOverlay } from '../../contexts/ProcessingOverlayContext';
 import { useScreenCoachMarks } from '../../contexts/CoachMarkContext';
+import { formatServerDate, formatServerTime } from '../../utils/dateUtils';
 
 interface CommunityPostsPageProps {
   userSession?: StudentAuthSession;
@@ -58,6 +59,9 @@ export const CommunityPostsPage: React.FC<CommunityPostsPageProps> = ({
   useScreenCoachMarks('community');
   const [posts, setPosts] = useState<CommunityPost[]>([]);
   const [loading, setLoading] = useState(true);
+  const [feedError, setFeedError] = useState<string | null>(null);
+  const [failedImages, setFailedImages] = useState<Record<number, boolean>>({});
+  const fetchSeqRef = useRef(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [isComposerOpen, setIsComposerOpen] = useState(false);
@@ -137,28 +141,41 @@ export const CommunityPostsPage: React.FC<CommunityPostsPageProps> = ({
 
   // ─── Fetch Feed ─────────────────────────────────────────────────────────────
   const loadPosts = async () => {
+    const seq = ++fetchSeqRef.current;
+
+    if (selectedCategory === 'my_campus' && (!userSession?.campusId || userSession.campusId === 'all')) {
+      setPosts([]);
+      setFeedError(null);
+      setLoading(false);
+      return;
+    }
+
     setLoading(true);
-    const data = await fetchCommunityPosts({
-      category: selectedCategory,
-      campusId: selectedCategory === 'my_campus' ? userSession?.campusId : undefined,
+    setFeedError(null);
+
+    const effectiveCategory = selectedCategory === 'my_campus' ? 'all' : selectedCategory;
+    const effectiveCampusId = selectedCategory === 'my_campus' ? userSession?.campusId : undefined;
+
+    const { posts: data, error } = await fetchCommunityFeed({
+      category: effectiveCategory,
+      campusId: effectiveCampusId,
       search: searchQuery.trim() || undefined,
       userId: userSession?.uid
     });
+
+    if (seq !== fetchSeqRef.current) return;
     setPosts(data);
+    setFeedError(error);
     setLoading(false);
   };
 
   useEffect(() => {
-    loadPosts();
-  }, [selectedCategory, userSession?.uid]);
-
-  // Search debounce
-  useEffect(() => {
+    const delay = searchQuery.trim() ? 300 : 0;
     const handler = setTimeout(() => {
       loadPosts();
-    }, 300);
+    }, delay);
     return () => clearTimeout(handler);
-  }, [searchQuery]);
+  }, [selectedCategory, searchQuery, userSession?.uid, userSession?.campusId]);
 
   // ─── Likes Handler ──────────────────────────────────────────────────────────
   const handleToggleLike = async (postId: number) => {
@@ -489,19 +506,52 @@ export const CommunityPostsPage: React.FC<CommunityPostsPageProps> = ({
           <div className="p-8 text-center rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)] text-xs text-[var(--text-secondary)]">
             Loading community feed...
           </div>
+        ) : feedError ? (
+          <div className="p-8 text-center rounded-2xl bg-[var(--card-bg)] border border-rose-500/30 space-y-2.5">
+            <AlertCircle className="w-6 h-6 text-rose-500 mx-auto" />
+            <h4 className="font-bold text-sm text-[var(--text-primary)]">Failed to load discussions</h4>
+            <p className="text-xs text-[var(--text-secondary)] max-w-xs mx-auto">
+              {feedError}
+            </p>
+            <button
+              type="button"
+              onClick={() => loadPosts()}
+              className="mt-1 px-4 py-2 rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-xs font-bold pressable cursor-pointer"
+            >
+              Retry
+            </button>
+          </div>
+        ) : selectedCategory === 'my_campus' && (!userSession?.campusId || userSession.campusId === 'all') ? (
+          <div className="p-8 text-center rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)] space-y-2">
+            <Building2 className="w-6 h-6 text-[var(--text-primary)] mx-auto opacity-60" />
+            <h4 className="font-bold text-sm text-[var(--text-primary)]">Select your campus first</h4>
+            <p className="text-xs text-[var(--text-secondary)] max-w-xs mx-auto">
+              Choose your school in Settings or Account to filter discussions for your campus.
+            </p>
+          </div>
         ) : posts.length === 0 ? (
-          <div className="p-8 text-center rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)] space-y-1">
+          <div className="p-8 text-center rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)] space-y-2">
             <Users className="w-6 h-6 text-[var(--text-primary)] mx-auto mb-1 opacity-50" />
             <h4 className="font-bold text-sm text-[var(--text-primary)]">No discussions yet</h4>
             <p className="text-xs text-[var(--text-secondary)]">
               Be the first to start a conversation or ask a campus question!
             </p>
+            <button
+              type="button"
+              onClick={() => requireAuth('create a post', () => setIsComposerOpen(true))}
+              className="mt-1 px-4 py-2 rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-xs font-bold pressable cursor-pointer inline-flex items-center gap-1.5"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Start Discussion</span>
+            </button>
           </div>
         ) : (
           posts.map((post) => {
             const isOwnPost = Boolean(userSession?.uid && post.userId === userSession.uid);
             const isAdmin = userSession?.role === 'admin';
             const campusObj = DAVAO_CAMPUSES.find((c) => c.id === post.campusId);
+            const categoryLabel = CATEGORY_OPTIONS.find((c) => c.value === post.category)?.label
+              || (post.category ? post.category.replace(/_/g, ' ') : 'Discussion');
 
             return (
               <div
@@ -528,16 +578,29 @@ export const CommunityPostsPage: React.FC<CommunityPostsPageProps> = ({
                             Verified
                           </span>
                         )}
+                        {post.customTag && (
+                          <span
+                            className="px-1.5 py-0.2 rounded-full text-[9px] font-bold"
+                            style={{
+                              backgroundColor: post.customTagBg || '#8B5CF6',
+                              color: post.customTagColor || '#FFFFFF'
+                            }}
+                          >
+                            {post.customTag}
+                          </span>
+                        )}
                         {post.authorTag && (
                           <span className="px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-[var(--nested-bg)] text-[var(--text-secondary)] border border-[var(--nested-border)]">
                             {post.authorTag}
                           </span>
                         )}
                       </div>
-                      <div className="flex items-center gap-1.5 text-[10px] text-[var(--text-secondary)] pt-0.5">
+                      <div className="flex items-center gap-1.5 text-[10px] text-[var(--text-secondary)] pt-0.5 flex-wrap">
                         <span>{campusObj ? campusObj.shortName : (post.campusId === 'all' ? 'Davao Citywide' : post.campusId)}</span>
                         <span>•</span>
-                        <span>{new Date(post.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
+                        <span>{formatServerDate(post.createdAt)}</span>
+                        <span>•</span>
+                        <span className="capitalize">{categoryLabel}</span>
                       </div>
                     </div>
                   </div>
@@ -563,12 +626,18 @@ export const CommunityPostsPage: React.FC<CommunityPostsPageProps> = ({
                 </div>
 
                 {/* Attached Image */}
-                {post.imageUrl && (
+                {post.imageUrl && !failedImages[post.id] && (
                   <div
                     onClick={() => setViewingImage(post.imageUrl || null)}
                     className="rounded-2xl overflow-hidden max-h-72 bg-black/5 dark:bg-white/5 border border-[var(--nested-border)] flex items-center justify-center cursor-pointer pressable"
                   >
-                    <img src={post.imageUrl} alt="Attached poster" className="w-full h-auto max-h-72 object-cover rounded-2xl" loading="lazy" />
+                    <img
+                      src={post.imageUrl}
+                      alt="Attached poster"
+                      className="w-full h-auto max-h-72 object-cover rounded-2xl"
+                      loading="lazy"
+                      onError={() => setFailedImages((prev) => ({ ...prev, [post.id]: true }))}
+                    />
                   </div>
                 )}
 
@@ -630,16 +699,22 @@ export const CommunityPostsPage: React.FC<CommunityPostsPageProps> = ({
         )}
       </div>
 
-      {/* Comments Drawer */}
-      {activeCommentsPost && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-sm sheet-backdrop-enter">
-          <div className="w-full max-w-lg max-h-[85vh] bg-[var(--modal-bg)] border-t border-[var(--card-border)] rounded-t-3xl p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sheet-enter-spring flex flex-col space-y-3">
+      {/* Comments Drawer (Portaled to document.body to prevent fixed viewport clipping) */}
+      {activeCommentsPost && typeof document !== 'undefined' && createPortal(
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-sm sheet-backdrop-enter"
+          onClick={() => setActiveCommentsPost(null)}
+        >
+          <div
+            className="w-full max-w-lg max-h-[85vh] bg-[var(--modal-bg)] border-t border-[var(--card-border)] rounded-t-3xl p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sheet-enter-spring flex flex-col space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between border-b border-[var(--card-border)] pb-2.5">
               <div>
                 <h4 className="font-bold text-sm text-[var(--text-primary)]">Comments &amp; Discussion</h4>
                 <p className="text-[11px] text-[var(--text-secondary)] truncate max-w-xs">{activeCommentsPost.title || activeCommentsPost.content}</p>
               </div>
-              <button onClick={() => setActiveCommentsPost(null)} className="p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
+              <button onClick={() => setActiveCommentsPost(null)} className="p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -654,7 +729,7 @@ export const CommunityPostsPage: React.FC<CommunityPostsPageProps> = ({
                   <div key={c.id} className="p-3 rounded-2xl bg-[var(--nested-bg)] border border-[var(--nested-border)] space-y-1">
                     <div className="flex items-center justify-between text-[11px]">
                       <span className="font-bold text-[var(--text-primary)]">{c.authorName}</span>
-                      <span className="text-[10px] text-[var(--text-secondary)]">{new Date(c.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                      <span className="text-[10px] text-[var(--text-secondary)]">{formatServerTime(c.createdAt)}</span>
                     </div>
                     <p className="text-xs text-[var(--text-secondary)] leading-relaxed">{c.content}</p>
                   </div>
@@ -677,7 +752,7 @@ export const CommunityPostsPage: React.FC<CommunityPostsPageProps> = ({
                 <button
                   type="submit"
                   disabled={submittingComment || !commentInput.trim()}
-                  className="px-4 py-2 rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] font-bold text-xs disabled:opacity-50 pressable flex items-center gap-1"
+                  className="px-4 py-2 rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] font-bold text-xs disabled:opacity-50 pressable flex items-center gap-1 cursor-pointer"
                 >
                   <Send className="w-3.5 h-3.5" />
                 </button>
@@ -688,14 +763,15 @@ export const CommunityPostsPage: React.FC<CommunityPostsPageProps> = ({
                 <button
                   type="button"
                   onClick={() => requireAuth('comment', () => {})}
-                  className="px-3.5 py-1.5 rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] font-bold text-xs shadow-xs"
+                  className="px-3.5 py-1.5 rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] font-bold text-xs shadow-xs cursor-pointer"
                 >
                   Sign In
                 </button>
               </div>
             )}
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Mobile Floating Action Button for New Discussion (Mounted directly to body to prevent scroll displacement) */}
@@ -703,7 +779,7 @@ export const CommunityPostsPage: React.FC<CommunityPostsPageProps> = ({
         <button
           type="button"
           onClick={() => requireAuth('create a post', () => setIsComposerOpen(true))}
-          className="fixed bottom-[calc(max(env(safe-area-inset-bottom),1rem)+4.5rem)] right-4 md:bottom-10 md:right-8 z-40 px-4 py-2.5 rounded-full bg-[var(--brand-primary)] text-[var(--brand-contrast)] font-bold text-xs shadow-xl shadow-black/25 flex items-center gap-2 pressable hover:opacity-95 active:scale-95 transition-all cursor-pointer border border-white/20 select-none"
+          className="fixed bottom-[calc(max(env(safe-area-inset-bottom),1rem)+4.5rem)] right-4 md:bottom-10 md:right-8 z-40 px-4 py-2.5 rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] font-bold text-xs shadow-xl shadow-black/25 flex items-center gap-2 pressable hover:opacity-95 active:scale-95 transition-all cursor-pointer border border-white/20 select-none"
           aria-label="Start new discussion"
         >
           <Plus className="w-4 h-4 stroke-[2.5]" />

@@ -31,6 +31,10 @@ export const emeraldTheme: ThemeConfig = {
     '--modal-bg': '#0A2215',
     '--modal-overlay': 'rgba(0, 0, 0, 0.8)',
     '--card-shadow': '0 4px 20px -2px rgba(4, 19, 10, 0.6)',
-    '--accent-color': '#10B981'
+    '--accent-color': '#10B981',
+    '--brand-primary': '#10B981',
+    '--brand-contrast': '#04130A',
+    '--border-color': '#16432B',
+    '--input-border': '#1C4A31'
   }
 };

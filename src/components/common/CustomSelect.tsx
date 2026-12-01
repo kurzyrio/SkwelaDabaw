@@ -111,7 +111,8 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
     if (!isOpen) return;
 
     const handleOutsideClick = (e: MouseEvent | TouchEvent) => {
-      const target = e.target as Node;
+      const target = e.target;
+      if (!(target instanceof Node)) return;
       if (
         triggerRef.current &&
         !triggerRef.current.contains(target) &&
@@ -125,7 +126,13 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
 
     const handleScrollOrResize = (e: Event) => {
       // If the scroll happened inside the dropdown menu itself, do not close or recompute
-      if (menuRef.current && menuRef.current.contains(e.target as Node)) {
+      const target = e.target;
+      if (
+        e.type === 'scroll' &&
+        target instanceof Node &&
+        menuRef.current &&
+        menuRef.current.contains(target)
+      ) {
         return;
       }
       updatePosition();

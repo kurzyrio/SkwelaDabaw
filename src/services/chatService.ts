@@ -10,6 +10,7 @@ import { getFirebaseIdToken } from './cloudSyncService';
 import { ChatMessage, ChatChannel } from '../types';
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { compressImageForChat } from '../utils/imageCompressor';
+import { parseServerDate } from '../utils/dateUtils';
 
 const CHAT_API_URL = 'https://skweladabaw.kurzyrio.site/api/chat.php';
 const FEEDBACK_API_URL = 'https://skweladabaw.kurzyrio.site/api/feedback.php';
@@ -146,7 +147,7 @@ export async function fetchMessagesFromMySQL(
         senderAvatar: m.senderAvatar || '🎓',
         content: m.content || '',
         timestamp: m.timestamp || '',
-        createdMillis: Number(m.createdMillis) || (m.createdAt ? new Date(m.createdAt).getTime() : Date.now()),
+        createdMillis: Number(m.createdMillis) || (parseServerDate(m.createdAt)?.getTime() ?? Date.now()),
         isOwn: Boolean(currentUserIdOrName && m.senderUid && m.senderUid === currentUserIdOrName),
         isVerified: Boolean(m.isVerified),
         presetTag: m.presetTag || '',

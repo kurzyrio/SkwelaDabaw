@@ -26,6 +26,7 @@ import {
 import { useBackHandler, BackPriority } from '../../hooks/useBackHandler';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 import { queueCloudSync } from '../../services/cloudSyncService';
+import { useProcessingOverlay } from '../../contexts/ProcessingOverlayContext';
 
 export interface ThemeInstallModalProps {
   themeId: string | null;
@@ -46,6 +47,7 @@ export const ThemeInstallModal: React.FC<ThemeInstallModalProps> = ({
   onClose,
   onThemeEquipped
 }) => {
+  const { withProcessing } = useProcessingOverlay();
   const isOpen = Boolean(themeId);
   const [loading, setLoading] = useState(false);
   const [installing, setInstalling] = useState(false);
@@ -96,7 +98,14 @@ export const ThemeInstallModal: React.FC<ThemeInstallModalProps> = ({
     setInstalling(true);
     setError(null);
     try {
-      const stored = await installAndCacheCustomTheme(fetchedTheme);
+      const stored = await withProcessing(
+        {
+          message: equipImmediately ? 'Installing & Applying Theme' : 'Saving Theme Offline',
+          submessage: 'Caching assets and wallpaper to device storage',
+          minVisibleMs: 300
+        },
+        () => installAndCacheCustomTheme(fetchedTheme)
+      );
       if (equipImmediately) {
         applyTheme(stored.id);
         onThemeEquipped?.(stored.id);
