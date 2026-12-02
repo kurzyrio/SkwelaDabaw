@@ -1,8 +1,10 @@
 /**
- * SkwelaDabaw Transit Router & LTFRB Fare Calculation Engine (High-Performance Engine)
- * 
- * Provides instant (<20ms) point-to-point journey planning for Davao City traditional jeepneys
- * and city buses with authentic route geometry, precomputed bounding boxes, and student fare rates.
+ * SkwelaDabaw Transit Router & LTFRB Fare Calculation Engine (Unified Single & Double-Ride Mind)
+ *
+ * Provides instant point-to-point journey planning for Davao City traditional jeepneys
+ * and city buses with authentic road-matched geometry, offline pedestrian street-network
+ * routing, first-corridor-contact pickup/drop-off trimming, unsafe flyover avoidance,
+ * and official Davao City LTFRB fare calculation.
  */
 
 import { enhanceJourneyWithRoadWalking } from '../services/walkingRouteService';
@@ -13,6 +15,16 @@ import {
 } from '../services/pedestrianGraphService';
 import { transitCacheService } from '../services/transitCacheService';
 import { getDibsServiceStatus } from './dibsSchedule';
+import {
+  calculateJeepneyFare,
+  JeepneyFareClass,
+  DAVAO_FARE_RATES,
+  roundQuarterPeso
+} from './davaoFareEngine';
+import { DAVAO_BUS_ROUTES } from '../data/davaoBusRoutes';
+
+export { calculateJeepneyFare, DAVAO_FARE_RATES, roundQuarterPeso };
+export type { JeepneyFareClass };
 
 export interface LatLng {
   lat: number;
@@ -24,15 +36,23 @@ export interface LatLng {
  * Evaluates whether GPS coordinates fall within Davao City's operational transit boundaries.
  */
 export function isInsideDavaoCity(lat: number, lng: number): boolean {
-  return Number.isFinite(lat) && Number.isFinite(lng) &&
-         lat >= 6.85 && lat <= 7.50 &&
-         lng >= 125.20 && lng <= 125.75;
+  return (
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    lat >= 6.85 &&
+    lat <= 7.50 &&
+    lng >= 125.20 &&
+    lng <= 125.75
+  );
 }
 
 export interface StudentFareEstimate {
   distanceKm: number;
   fareKilometers: number;
-  studentFare: number;
+  studentFare: number;          // Practical LTFRB ₱0.25-rounded commuter fare (e.g. ₱11.25 / ₱13.50)
+  exactStudentFare?: number;    // Exact 20% discounted fare (e.g. ₱11.20 / ₱13.60)
+  regularFare?: number;         // Regular undiscounted fare (e.g. ₱14.00 / ₱17.00)
+  vehicleClass?: JeepneyFareClass;
   formatted: string;
   breakdown: string;
 }
@@ -40,7 +60,7 @@ export interface StudentFareEstimate {
 export interface JourneyLeg {
   id: string;
   type: 'walk' | 'ride' | 'transfer';
-  mode?: 'traditional_jeepney' | 'dc_bus' | 'walk';
+  mode?: 'traditional_jeepney' | 'modern_jeepney' | 'dc_bus' | 'walk';
   routeId?: string;
   routeName?: string;
   routeCode?: string;
@@ -74,8 +94,6 @@ export interface TransitJourney {
   destinationLabel: string;
   summaryTitle: string;
 }
-
-import { DAVAO_BUS_ROUTES } from '../data/davaoBusRoutes';
 
 export interface RawTransitRoute {
   id: string;
@@ -117,26 +135,35 @@ export interface TransferConnection {
   toLng: number;
 }
 
+export interface UnsafeSegmentRange {
+  startFraction: number;
+  endFraction: number;
+  kind?: string;
+}
+
 export type TransferLookupMap = Record<string, Record<string, TransferConnection[]>>;
 
 let cachedTransferLookup: TransferLookupMap | null = null;
+let cachedUnsafeSegmentsByKey: Record<string, UnsafeSegmentRange[]> = {};
 
-// Student fare formula: ₱11.00 base for first 4 km, ₱1.00 per km thereafter
-export function calculateStudentFare(distanceMeters: number): StudentFareEstimate {
-  const distanceKm = Math.max(0.1, distanceMeters / 1000);
-  const fareKilometers = Math.max(1, Math.ceil(distanceKm));
-  const extraKm = Math.max(0, fareKilometers - 4);
-  const studentFare = 11.00 + extraKm * 1.00;
-
+/**
+ * Official Davao City Jeepney Student/Senior/PWD Fare (20% discount, RA 11314).
+ * Uses practical LTFRB ₱0.25-rounded commuter fare for route cards (₱11.25 traditional / ₱13.50 modern base).
+ */
+export function calculateStudentFare(
+  distanceMeters: number,
+  vehicleClass: JeepneyFareClass = 'traditional'
+): StudentFareEstimate {
+  const calc = calculateJeepneyFare(distanceMeters, vehicleClass);
   return {
-    distanceKm: Math.round(distanceKm * 10) / 10,
-    fareKilometers,
-    studentFare,
-    formatted: `₱${studentFare.toFixed(2)}`,
-    breakdown:
-      extraKm > 0
-        ? `₱11.00 (first 4 km) + ₱${extraKm}.00 (${extraKm} km extra)`
-        : `₱11.00 (within 4 km base)`
+    distanceKm: calc.distanceKm,
+    fareKilometers: calc.fareKilometers,
+    studentFare: calc.discountedRoundedFare,
+    exactStudentFare: calc.discountedExactFare,
+    regularFare: calc.regularFare,
+    vehicleClass,
+    formatted: calc.discountedRoundedFormatted,
+    breakdown: calc.discountedBreakdown
   };
 }
 
@@ -147,6 +174,8 @@ export function calculateFreeBusFare(distanceMeters: number): StudentFareEstimat
     distanceKm: Math.round(distanceKm * 10) / 10,
     fareKilometers: Math.max(1, Math.ceil(distanceKm)),
     studentFare: 0,
+    exactStudentFare: 0,
+    regularFare: 0,
     formatted: '₱0.00',
     breakdown: '₱0.00 (Free Fare • Davao City Interim Bus)'
   };
@@ -177,7 +206,7 @@ export function haversineDistance(
   lat2: number,
   lon2: number
 ): number {
-  const R = 6371000; // Earth radius in meters
+  const R = 6371000;
   const dLat = ((lat2 - lat1) * Math.PI) / 180;
   const dLon = ((lon2 - lon1) * Math.PI) / 180;
   const a =
@@ -192,7 +221,7 @@ export function haversineDistance(
 
 // Distinct route palette for Davao jeepney lines
 const ROUTE_PALETTE = [
-  '#E11D48', '#2563EB', '#059669', '#D97706', '#7C3AED', 
+  '#E11D48', '#2563EB', '#059669', '#D97706', '#7C3AED',
   '#0891B2', '#EA580C', '#4F46E5', '#16A34A', '#DB2777'
 ];
 
@@ -205,7 +234,7 @@ function getRouteColor(routeId: string, index = 0): string {
   return ROUTE_PALETTE[colorIdx];
 }
 
-// Primary Transit Hubs in Davao City for 1-Transfer Journeys
+// Primary Transit Hubs in Davao City
 export const DAVAO_TRANSIT_HUBS = [
   { name: 'Roxas Night Market / Post Office', lat: 7.0705, lng: 125.6139 },
   { name: 'Bankerohan Public Market', lat: 7.0664, lng: 125.6015 },
@@ -225,24 +254,142 @@ export interface SnappedPoint {
   lng: number;
   distanceMeters: number;
   distanceAlongRouteMeters: number;
+  isUnsafe?: boolean;
 }
 
 export interface PrecomputedPattern {
+  patternKey: string;
   feature: GeoJsonFeature;
   coords: [number, number][]; // [lat, lng]
   routeInfo?: RawTransitRoute;
   totalDistance: number;
   distAlongSegments: number[];
   bbox: [number, number, number, number]; // [minLat, maxLat, minLng, maxLng]
+  unsafeSegments?: UnsafeSegmentRange[];
+}
+
+export interface ResolvedCorridorAccess {
+  snap: SnappedPoint;
+  walkCoords: [number, number][]; // [lat, lng][] trimmed cleanly to corridor contact
+  rawWalkCoords: [number, number][]; // original full street walk for constrained re-trimming
+  walkMeters: number;
+  effectiveScoreMeters: number; // includes penalty for non-graph unreachable fallbacks
+  isRoadRouted: boolean;
+}
+
+const CORRIDOR_CONTACT_METERS = 45;
+const MIN_RIDE_METERS = 250;
+const SNAP_TIERS = [500, 900, 1400, 2200];
+
+function isFractionUnsafe(fraction: number, unsafeSegments?: UnsafeSegmentRange[]): boolean {
+  if (!unsafeSegments || unsafeSegments.length === 0) return false;
+  for (let i = 0; i < unsafeSegments.length; i++) {
+    const seg = unsafeSegments[i];
+    if (fraction >= seg.startFraction && fraction <= seg.endFraction) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function getPatternKey(feature: GeoJsonFeature): string {
+  return `${feature.properties.routeId}-pattern-${feature.properties.direction}`;
 }
 
 /**
- * First-Road-Contact Snapping:
- * For boarding ('board'): Finds the earliest upstream intersection where the commuter's egress
- * road contacts the transit corridor, eliminating parallel walking along roads where the vehicle runs.
- * For alighting ('alight'): Finds the latest downstream point along the transit corridor closest
- * to destination, ensuring the vehicle carries the commuter as close as possible before walking.
+ * Projects a single coordinate onto the nearest valid segment of a pattern within maxDistanceMeters.
  */
+function projectPointToPattern(
+  lat: number,
+  lng: number,
+  pattern: PrecomputedPattern,
+  maxDistanceMeters: number,
+  options?: {
+    avoidUnsafe?: boolean;
+    minDistAlong?: number;
+    maxDistAlong?: number;
+  }
+): SnappedPoint | null {
+  const [minLat, maxLat, minLng, maxLng] = pattern.bbox;
+  const metersPerDegLat = 111320;
+  const metersPerDegLon = Math.max(1, metersPerDegLat * Math.cos((lat * Math.PI) / 180));
+  const degThresholdLat = maxDistanceMeters / metersPerDegLat;
+  const degThresholdLon = maxDistanceMeters / metersPerDegLon;
+
+  if (
+    lat < minLat - degThresholdLat ||
+    lat > maxLat + degThresholdLat ||
+    lng < minLng - degThresholdLon ||
+    lng > maxLng + degThresholdLon
+  ) {
+    return null;
+  }
+
+  const coords = pattern.coords;
+  const totalDist = Math.max(1, pattern.totalDistance);
+  const avoidUnsafe = options?.avoidUnsafe !== false;
+  const minDist = options?.minDistAlong;
+  const maxDist = options?.maxDistAlong;
+
+  let bestSafe: SnappedPoint | null = null;
+  let bestAny: SnappedPoint | null = null;
+
+  for (let i = 0; i < coords.length - 1; i++) {
+    const p1 = coords[i];
+    const p2 = coords[i + 1];
+
+    // Fast bbox pre-reject on segment
+    const segMinLat = p1[0] < p2[0] ? p1[0] : p2[0];
+    const segMaxLat = p1[0] > p2[0] ? p1[0] : p2[0];
+    if (lat < segMinLat - degThresholdLat || lat > segMaxLat + degThresholdLat) continue;
+    const segMinLng = p1[1] < p2[1] ? p1[1] : p2[1];
+    const segMaxLng = p1[1] > p2[1] ? p1[1] : p2[1];
+    if (lng < segMinLng - degThresholdLon || lng > segMaxLng + degThresholdLon) continue;
+
+    const dx = (p2[1] - p1[1]) * metersPerDegLon;
+    const dy = (p2[0] - p1[0]) * metersPerDegLat;
+    const segLengthSq = dx * dx + dy * dy;
+
+    let t = 0;
+    if (segLengthSq > 0) {
+      const px = (lng - p1[1]) * metersPerDegLon;
+      const py = (lat - p1[0]) * metersPerDegLat;
+      t = Math.max(0, Math.min(1, (px * dx + py * dy) / segLengthSq));
+    }
+
+    const projLat = p1[0] + t * (p2[0] - p1[0]);
+    const projLng = p1[1] + t * (p2[1] - p1[1]);
+    const dist = haversineDistance(lat, lng, projLat, projLng);
+    if (dist > maxDistanceMeters) continue;
+
+    const distAlong =
+      pattern.distAlongSegments[i] +
+      t * (pattern.distAlongSegments[i + 1] - pattern.distAlongSegments[i]);
+
+    if (minDist !== undefined && distAlong < minDist) continue;
+    if (maxDist !== undefined && distAlong > maxDist) continue;
+
+    const unsafe = isFractionUnsafe(distAlong / totalDist, pattern.unsafeSegments);
+    const snap: SnappedPoint = {
+      index: i,
+      lat: projLat,
+      lng: projLng,
+      distanceMeters: dist,
+      distanceAlongRouteMeters: distAlong,
+      isUnsafe: unsafe
+    };
+
+    if (!bestAny || dist < bestAny.distanceMeters) {
+      bestAny = snap;
+    }
+    if (!unsafe && (!bestSafe || dist < bestSafe.distanceMeters)) {
+      bestSafe = snap;
+    }
+  }
+
+  return avoidUnsafe ? (bestSafe || bestAny) : bestAny;
+}
+
 /**
  * Retrieves all geometric snap candidates along a route pattern within maxDistanceMeters.
  */
@@ -257,7 +404,6 @@ export function getAllCandidateSnaps(
   const degThresholdLat = maxDistanceMeters / metersPerDegLat;
   const degThresholdLon = maxDistanceMeters / metersPerDegLon;
 
-  // Immediate bounding box reject: zero math loop overhead
   if (
     point.lat < minLat - degThresholdLat ||
     point.lat > maxLat + degThresholdLat ||
@@ -268,6 +414,7 @@ export function getAllCandidateSnaps(
   }
 
   const coords = pattern.coords;
+  const totalDist = Math.max(1, pattern.totalDistance);
   const candidates: SnappedPoint[] = [];
 
   for (let i = 0; i < coords.length - 1; i++) {
@@ -298,7 +445,8 @@ export function getAllCandidateSnaps(
         lat: projLat,
         lng: projLng,
         distanceMeters: dist,
-        distanceAlongRouteMeters: distAlong
+        distanceAlongRouteMeters: distAlong,
+        isUnsafe: isFractionUnsafe(distAlong / totalDist, pattern.unsafeSegments)
       });
     }
   }
@@ -307,35 +455,183 @@ export function getAllCandidateSnaps(
 }
 
 /**
- * Clusters dense consecutive candidate snap points along a polyline to preserve only
- * distinct road intersections/access corridors (eliminating redundant highway samples).
+ * Distance-based spatial clustering along a route corridor.
+ * Preserves distinct road exits & intersections (120m spacing) instead of collapsing
+ * long straight highway stretches into a single aerial-nearest point to Point A.
  */
-export function clusterCandidateSnaps(snaps: SnappedPoint[], minSeparationIndices = 6): SnappedPoint[] {
+export function clusterCandidateSnaps(
+  snaps: SnappedPoint[],
+  minSeparationMeters = 120,
+  maxCandidates = 6
+): SnappedPoint[] {
   if (snaps.length <= 1) return snaps;
-  const sorted = [...snaps].sort((a, b) => a.index - b.index);
-  const clusters: SnappedPoint[] = [];
+
+  // Prefer safe curb segments (avoiding flyovers, bridges, ramps) whenever available
+  const safeSnaps = snaps.filter(s => !s.isUnsafe);
+  const pool = safeSnaps.length > 0 ? safeSnaps : snaps;
+
+  const sorted = [...pool].sort((a, b) => a.distanceAlongRouteMeters - b.distanceAlongRouteMeters);
+  const buckets: SnappedPoint[] = [];
 
   for (const s of sorted) {
-    const existing = clusters.find(c => Math.abs(c.index - s.index) < minSeparationIndices);
-    if (!existing) {
-      clusters.push({ ...s });
-    } else if (s.distanceMeters < existing.distanceMeters) {
-      existing.index = s.index;
-      existing.lat = s.lat;
-      existing.lng = s.lng;
-      existing.distanceMeters = s.distanceMeters;
-      existing.distanceAlongRouteMeters = s.distanceAlongRouteMeters;
+    const last = buckets[buckets.length - 1];
+    if (!last || Math.abs(s.distanceAlongRouteMeters - last.distanceAlongRouteMeters) >= minSeparationMeters) {
+      buckets.push({ ...s });
+    } else if (s.distanceMeters < last.distanceMeters) {
+      buckets[buckets.length - 1] = { ...s };
     }
   }
 
-  return clusters;
+  if (buckets.length <= maxCandidates) {
+    return buckets;
+  }
+
+  // Keep spatially diverse set: earliest access, latest access, and closest remaining access points
+  const picked = new Set<SnappedPoint>([buckets[0], buckets[buckets.length - 1]]);
+  const byProximity = [...buckets].sort((a, b) => a.distanceMeters - b.distanceMeters);
+  for (const item of byProximity) {
+    if (picked.size >= maxCandidates) break;
+    picked.add(item);
+  }
+
+  return Array.from(picked).sort((a, b) => a.distanceAlongRouteMeters - b.distanceAlongRouteMeters);
 }
 
 /**
- * First-Road-Contact Snapping:
- * Prioritizes the absolute minimum pedestrian walking distance to the route corridor,
- * ensuring commuters are routed directly to the closest road intersection rather than
- * being forced to walk kilometers upstream/downstream along the transit line.
+ * First-Corridor-Contact Walk Trimming:
+ * - For 'board': Walks forward from Point A along the authentic pedestrian street path and places
+ *   the pickup point at the VERY FIRST point where the walking/trike path reaches the jeepney route
+ *   (within 45m), completely eliminating wasted parallel walking along the highway.
+ * - For 'alight': Walks backward from Point B along the egress street path and places the drop-off
+ *   point at the closest road corner where the jeepney route passes before turning into Point B.
+ */
+export function trimWalkToFirstCorridorContact(
+  anchorPoint: { lat: number; lng: number },
+  rawWalkCoords: [number, number][],
+  fallbackSnap: SnappedPoint,
+  pattern: PrecomputedPattern,
+  mode: 'board' | 'alight',
+  options?: {
+    minDistAlong?: number;
+    maxDistAlong?: number;
+  }
+): { snap: SnappedPoint; walkCoords: [number, number][]; walkMeters: number } {
+  if (!rawWalkCoords || rawWalkCoords.length < 2) {
+    const d = Math.round(haversineDistance(anchorPoint.lat, anchorPoint.lng, fallbackSnap.lat, fallbackSnap.lng));
+    const coords: [number, number][] =
+      mode === 'board'
+        ? [[anchorPoint.lat, anchorPoint.lng], [fallbackSnap.lat, fallbackSnap.lng]]
+        : [[fallbackSnap.lat, fallbackSnap.lng], [anchorPoint.lat, anchorPoint.lng]];
+    return {
+      snap: { ...fallbackSnap, distanceMeters: d },
+      walkCoords: coords,
+      walkMeters: d
+    };
+  }
+
+  // Ensure polyline begins cleanly at Point A (board) or ends cleanly at Point B (alight)
+  const walkCoords: [number, number][] = rawWalkCoords.map(([lat, lng]) => [lat, lng]);
+  if (mode === 'board') {
+    if (haversineDistance(anchorPoint.lat, anchorPoint.lng, walkCoords[0][0], walkCoords[0][1]) > 5) {
+      walkCoords.unshift([anchorPoint.lat, anchorPoint.lng]);
+    }
+  } else {
+    const last = walkCoords[walkCoords.length - 1];
+    if (haversineDistance(last[0], last[1], anchorPoint.lat, anchorPoint.lng) > 5) {
+      walkCoords.push([anchorPoint.lat, anchorPoint.lng]);
+    }
+  }
+
+  // Precompute cumulative street distance along walk polyline
+  const cumDist = new Float64Array(walkCoords.length);
+  for (let i = 1; i < walkCoords.length; i++) {
+    cumDist[i] =
+      cumDist[i - 1] +
+      haversineDistance(walkCoords[i - 1][0], walkCoords[i - 1][1], walkCoords[i][0], walkCoords[i][1]);
+  }
+  const totalWalkLen = cumDist[walkCoords.length - 1];
+
+  if (mode === 'board') {
+    for (let h = 0; h < walkCoords.length; h++) {
+      const [lat, lng] = walkCoords[h];
+      const proj = projectPointToPattern(lat, lng, pattern, CORRIDOR_CONTACT_METERS, {
+        avoidUnsafe: true,
+        minDistAlong: options?.minDistAlong,
+        maxDistAlong: options?.maxDistAlong
+      });
+      if (!proj) continue;
+
+      const trimmed: [number, number][] = walkCoords.slice(0, h + 1);
+      if (proj.distanceMeters > 2 || trimmed.length < 2) {
+        trimmed.push([proj.lat, proj.lng]);
+      } else {
+        trimmed[trimmed.length - 1] = [proj.lat, proj.lng];
+      }
+
+      const trimmedMeters = Math.max(0, Math.round(cumDist[h] + proj.distanceMeters));
+      return {
+        snap: { ...proj, distanceMeters: trimmedMeters },
+        walkCoords: trimmed,
+        walkMeters: trimmedMeters
+      };
+    }
+
+    // No closer early intersection within 45m — connect cleanly to fallbackSnap
+    const endCoord = walkCoords[walkCoords.length - 1];
+    const tailDist = haversineDistance(endCoord[0], endCoord[1], fallbackSnap.lat, fallbackSnap.lng);
+    const fullCoords =
+      tailDist > 2
+        ? [...walkCoords, [fallbackSnap.lat, fallbackSnap.lng] as [number, number]]
+        : [...walkCoords.slice(0, -1), [fallbackSnap.lat, fallbackSnap.lng] as [number, number]];
+    const fullMeters = Math.round(totalWalkLen + tailDist);
+    return {
+      snap: { ...fallbackSnap, distanceMeters: fullMeters },
+      walkCoords: fullCoords,
+      walkMeters: fullMeters
+    };
+  } else {
+    // Alighting: scan backward from Point B so jeep carries commuter to the nearest egress corner
+    for (let h = walkCoords.length - 1; h >= 0; h--) {
+      const [lat, lng] = walkCoords[h];
+      const proj = projectPointToPattern(lat, lng, pattern, CORRIDOR_CONTACT_METERS, {
+        avoidUnsafe: true,
+        minDistAlong: options?.minDistAlong,
+        maxDistAlong: options?.maxDistAlong
+      });
+      if (!proj) continue;
+
+      const trimmed: [number, number][] = walkCoords.slice(h);
+      if (proj.distanceMeters > 2 || trimmed.length < 2) {
+        trimmed.unshift([proj.lat, proj.lng]);
+      } else {
+        trimmed[0] = [proj.lat, proj.lng];
+      }
+
+      const trimmedMeters = Math.max(0, Math.round((totalWalkLen - cumDist[h]) + proj.distanceMeters));
+      return {
+        snap: { ...proj, distanceMeters: trimmedMeters },
+        walkCoords: trimmed,
+        walkMeters: trimmedMeters
+      };
+    }
+
+    const startCoord = walkCoords[0];
+    const headDist = haversineDistance(fallbackSnap.lat, fallbackSnap.lng, startCoord[0], startCoord[1]);
+    const fullCoords =
+      headDist > 2
+        ? [[fallbackSnap.lat, fallbackSnap.lng] as [number, number], ...walkCoords]
+        : [[fallbackSnap.lat, fallbackSnap.lng] as [number, number], ...walkCoords.slice(1)];
+    const fullMeters = Math.round(totalWalkLen + headDist);
+    return {
+      snap: { ...fallbackSnap, distanceMeters: fullMeters },
+      walkCoords: fullCoords,
+      walkMeters: fullMeters
+    };
+  }
+}
+
+/**
+ * Legacy helper retained for external callers: prioritizes safe minimum contact snap.
  */
 export function findFirstContactSnap(
   point: { lat: number; lng: number },
@@ -348,18 +644,18 @@ export function findFirstContactSnap(
   const candidates = clusterCandidateSnaps(rawCandidates);
   if (candidates.length === 1) return candidates[0];
 
-  // Pick optimal contact point: walking distance is overwhelmingly dominant
   let best = candidates[0];
-  let bestScore = mode === 'board'
-    ? (best.distanceMeters * 1000 + best.distanceAlongRouteMeters * 0.01)
-    : (best.distanceMeters * 1000 - best.distanceAlongRouteMeters * 0.01);
+  let bestScore =
+    mode === 'board'
+      ? best.distanceMeters * 1000 + best.distanceAlongRouteMeters * 0.01
+      : best.distanceMeters * 1000 - best.distanceAlongRouteMeters * 0.01;
 
   for (let c = 1; c < candidates.length; c++) {
     const item = candidates[c];
-    const score = mode === 'board'
-      ? (item.distanceMeters * 1000 + item.distanceAlongRouteMeters * 0.01)
-      : (item.distanceMeters * 1000 - item.distanceAlongRouteMeters * 0.01);
-
+    const score =
+      mode === 'board'
+        ? item.distanceMeters * 1000 + item.distanceAlongRouteMeters * 0.01
+        : item.distanceMeters * 1000 - item.distanceAlongRouteMeters * 0.01;
     if (score < bestScore) {
       bestScore = score;
       best = item;
@@ -369,95 +665,193 @@ export function findFirstContactSnap(
   return best;
 }
 
+interface AccessResolverContext {
+  origin: LatLng;
+  destination: LatLng;
+  pedestrianGraph: any;
+  originTree: any;
+  destTree: any;
+  walkCache: {
+    origin: Map<string, { distance: number; coords: [number, number][]; isRoadRouted: boolean }>;
+    dest: Map<string, { distance: number; coords: [number, number][]; isRoadRouted: boolean }>;
+  };
+  patternAccessCache: {
+    origin: Map<string, { maxTier: number; candidates: ResolvedCorridorAccess[] }>;
+    dest: Map<string, { maxTier: number; candidates: ResolvedCorridorAccess[] }>;
+  };
+}
+
+/**
+ * Unified Street-Routed & Corridor-Trimmed Access Resolver ("One Mind").
+ * Shared identically by BOTH Single-Ride (0-transfer) and Double-Ride (1-transfer) matching.
+ *
+ * 1. Generates spatially clustered safe candidates along the transit corridor.
+ * 2. Routes authentic street paths via the offline pedestrian graph (originTree / destTree).
+ * 3. Heavily penalizes unreachable aerial fallbacks so fenced shortcuts never beat real roads.
+ * 4. Trims each street walk to its FIRST contact with the transit corridor (within 45m),
+ *    so pickup always lands at the exact end of the walking/trike exit road!
+ */
+function resolvePatternAccessCandidates(
+  pattern: PrecomputedPattern,
+  maxWalkMeters: number,
+  mode: 'board' | 'alight',
+  ctx: AccessResolverContext
+): ResolvedCorridorAccess[] {
+  const isBoard = mode === 'board';
+  const cacheMap = isBoard ? ctx.patternAccessCache.origin : ctx.patternAccessCache.dest;
+  const cachedEntry = cacheMap.get(pattern.patternKey);
+  if (cachedEntry && cachedEntry.maxTier >= maxWalkMeters) {
+    // Filter cached candidates to those whose geometric snap or walk fits the current tier
+    return cachedEntry.candidates.filter(c => c.walkMeters <= maxWalkMeters * 1.45 + 150);
+  }
+
+  const anchor = isBoard ? ctx.origin : ctx.destination;
+  const tree = isBoard ? ctx.originTree : ctx.destTree;
+  const walkStore = isBoard ? ctx.walkCache.origin : ctx.walkCache.dest;
+
+  const rawSnaps = getAllCandidateSnaps(anchor, pattern, maxWalkMeters);
+  if (rawSnaps.length === 0) {
+    cacheMap.set(pattern.patternKey, { maxTier: maxWalkMeters, candidates: [] });
+    return [];
+  }
+
+  const clustered = clusterCandidateSnaps(rawSnaps, 120, 6);
+  const resolvedList: ResolvedCorridorAccess[] = [];
+
+  for (const cand of clustered) {
+    const key = `${cand.lat.toFixed(5)},${cand.lng.toFixed(5)}`;
+    let routeEntry = walkStore.get(key);
+
+    if (!routeEntry) {
+      if (tree && ctx.pedestrianGraph) {
+        try {
+          // Try standard 250m snap, expanding to 400m on wide highways
+          const candSnap =
+            ctx.pedestrianGraph.snap({ latitude: cand.lat, longitude: cand.lng }, 250) ||
+            ctx.pedestrianGraph.snap({ latitude: cand.lat, longitude: cand.lng }, 400);
+          const r = candSnap ? tree.routeTo(candSnap) : null;
+          if (r && Number.isFinite(r.distanceMeters) && Array.isArray(r.coordinates) && r.coordinates.length >= 2) {
+            const coords: [number, number][] = r.coordinates.map(([lon, lat]: [number, number]) => [lat, lon]);
+            routeEntry = { distance: r.distanceMeters, coords, isRoadRouted: true };
+          }
+        } catch {
+          // Fallback handled below
+        }
+      }
+
+      if (!routeEntry) {
+        const directDist = haversineDistance(anchor.lat, anchor.lng, cand.lat, cand.lng);
+        const fallbackCoords: [number, number][] = isBoard
+          ? [[anchor.lat, anchor.lng], [cand.lat, cand.lng]]
+          : [[cand.lat, cand.lng], [anchor.lat, anchor.lng]];
+        routeEntry = { distance: directDist, coords: fallbackCoords, isRoadRouted: false };
+      }
+
+      walkStore.set(key, routeEntry);
+    }
+
+    // Trim the real street walk to its FIRST contact with the jeepney route!
+    const trimmed = routeEntry.isRoadRouted
+      ? trimWalkToFirstCorridorContact(anchor, routeEntry.coords, cand, pattern, mode)
+      : {
+          snap: { ...cand, distanceMeters: Math.round(routeEntry.distance) },
+          walkCoords: routeEntry.coords,
+          walkMeters: Math.round(routeEntry.distance)
+        };
+
+    // Penalize non-graph aerial fallbacks when pedestrian graph IS active so unreachable points
+    // across subdivision walls/rivers NEVER beat real street intersections.
+    const graphAvailable = Boolean(tree && ctx.pedestrianGraph);
+    const effectiveScoreMeters =
+      !routeEntry.isRoadRouted && graphAvailable
+        ? trimmed.walkMeters * 2.2 + 400
+        : trimmed.walkMeters;
+
+    resolvedList.push({
+      snap: trimmed.snap,
+      walkCoords: trimmed.walkCoords,
+      rawWalkCoords: routeEntry.coords,
+      walkMeters: trimmed.walkMeters,
+      effectiveScoreMeters,
+      isRoadRouted: routeEntry.isRoadRouted
+    });
+  }
+
+  // Deduplicate candidates that trimmed to virtually the same corridor point (within 35m along route)
+  resolvedList.sort((a, b) => a.effectiveScoreMeters - b.effectiveScoreMeters);
+  const uniqueResolved: ResolvedCorridorAccess[] = [];
+  for (const item of resolvedList) {
+    const duplicate = uniqueResolved.find(
+      u => Math.abs(u.snap.distanceAlongRouteMeters - item.snap.distanceAlongRouteMeters) < 35
+    );
+    if (!duplicate) {
+      uniqueResolved.push(item);
+    }
+  }
+
+  cacheMap.set(pattern.patternKey, { maxTier: maxWalkMeters, candidates: uniqueResolved });
+  return uniqueResolved;
+}
+
+/**
+ * Slices authentic route polyline between two distances/snaps along a PrecomputedPattern.
+ */
+function buildRideSegmentGeometry(
+  pattern: PrecomputedPattern,
+  fromSnap: { index: number; lat: number; lng: number; distanceAlongRouteMeters: number },
+  toSnap: { index: number; lat: number; lng: number; distanceAlongRouteMeters: number },
+  isCircularWrap = false
+): [number, number][] {
+  if (!isCircularWrap) {
+    const startSlice = fromSnap.index + 1;
+    const midCoords =
+      toSnap.index >= startSlice
+        ? pattern.coords.slice(startSlice, Math.min(pattern.coords.length, toSnap.index + 1))
+        : [];
+    return [[fromSnap.lat, fromSnap.lng], ...midCoords, [toSnap.lat, toSnap.lng]];
+  }
+
+  return [
+    [fromSnap.lat, fromSnap.lng],
+    ...pattern.coords.slice(fromSnap.index + 1),
+    ...pattern.coords.slice(0, toSnap.index + 1),
+    [toSnap.lat, toSnap.lng]
+  ];
+}
+
 export interface DirectRideMatch {
   snapOrigin: SnappedPoint;
   snapDest: SnappedPoint;
   rideDistMeters: number;
   rideGeometry: [number, number][];
-  walkOriginGeometry?: [number, number][];
-  walkDestGeometry?: [number, number][];
+  walkOriginGeometry: [number, number][];
+  walkDestGeometry: [number, number][];
+  walkOriginMeters: number;
+  walkDestMeters: number;
 }
 
 /**
- * Finds the optimal direct journey boarding and alighting pair along a transit route pattern.
- * Uses real pedestrian street graph distances so commuters board at the exact road exit junction
- * rather than walking along highways parallel to the vehicle corridor.
- * Strictly prevents fake loop-wrapping to eliminate diagonal straight-line artifacts.
+ * Finds the optimal direct journey boarding and alighting pair along a transit route pattern
+ * using the unified street-routed & corridor-trimmed access resolver.
  */
 export function findOptimalDirectRide(
   origin: LatLng,
   destination: LatLng,
   pattern: PrecomputedPattern,
   maxWalkMeters: number,
-  originTree?: any,
-  destTree?: any,
-  pedestrianGraph?: any,
-  walkCache?: {
-    origin: Map<string, { distance: number; coords: [number, number][] }>;
-    dest: Map<string, { distance: number; coords: [number, number][] }>;
-  }
+  ctx: AccessResolverContext
 ): DirectRideMatch | null {
-  const rawOriginCandidates = getAllCandidateSnaps(origin, pattern, maxWalkMeters);
-  if (rawOriginCandidates.length === 0) return null;
+  const originCandidates = resolvePatternAccessCandidates(pattern, maxWalkMeters, 'board', ctx);
+  if (originCandidates.length === 0) return null;
 
-  const rawDestCandidates = getAllCandidateSnaps(destination, pattern, maxWalkMeters);
-  if (rawDestCandidates.length === 0) return null;
-
-  const originCandidates = clusterCandidateSnaps(rawOriginCandidates);
-  const destCandidates = clusterCandidateSnaps(rawDestCandidates);
-
-  // Evaluate true street walking distances for candidate boarding points
-  for (const b of originCandidates) {
-    const key = `${b.lat.toFixed(5)},${b.lng.toFixed(5)}`;
-    const cached = walkCache?.origin.get(key);
-    if (cached) {
-      b.distanceMeters = cached.distance;
-    } else if (originTree && pedestrianGraph) {
-      try {
-        const bSnap = pedestrianGraph.snap({ latitude: b.lat, longitude: b.lng });
-        const r = bSnap ? originTree.routeTo(bSnap) : null;
-        if (r && Number.isFinite(r.distanceMeters)) {
-          const coords: [number, number][] = r.coordinates.map(([lon, lat]: [number, number]) => [lat, lon]);
-          b.distanceMeters = r.distanceMeters;
-          walkCache?.origin.set(key, { distance: r.distanceMeters, coords });
-        } else {
-          b.distanceMeters = haversineDistance(origin.lat, origin.lng, b.lat, b.lng);
-          walkCache?.origin.set(key, { distance: b.distanceMeters, coords: [[origin.lat, origin.lng], [b.lat, b.lng]] });
-        }
-      } catch {
-        b.distanceMeters = haversineDistance(origin.lat, origin.lng, b.lat, b.lng);
-      }
-    }
-  }
-
-  // Evaluate true street walking distances for candidate alighting points
-  for (const a of destCandidates) {
-    const key = `${a.lat.toFixed(5)},${a.lng.toFixed(5)}`;
-    const cached = walkCache?.dest.get(key);
-    if (cached) {
-      a.distanceMeters = cached.distance;
-    } else if (destTree && pedestrianGraph) {
-      try {
-        const aSnap = pedestrianGraph.snap({ latitude: a.lat, longitude: a.lng });
-        const r = aSnap ? destTree.routeTo(aSnap) : null;
-        if (r && Number.isFinite(r.distanceMeters)) {
-          // destTree runs reverse Dijkstra toward destination, so coordinates already flow aSnap -> destination
-          const coords: [number, number][] = r.coordinates.map(([lon, lat]: [number, number]) => [lat, lon]);
-          a.distanceMeters = r.distanceMeters;
-          walkCache?.dest.set(key, { distance: r.distanceMeters, coords });
-        } else {
-          a.distanceMeters = haversineDistance(destination.lat, destination.lng, a.lat, a.lng);
-          walkCache?.dest.set(key, { distance: a.distanceMeters, coords: [[a.lat, a.lng], [destination.lat, destination.lng]] });
-        }
-      } catch {
-        a.distanceMeters = haversineDistance(destination.lat, destination.lng, a.lat, a.lng);
-      }
-    }
-  }
+  const destCandidates = resolvePatternAccessCandidates(pattern, maxWalkMeters, 'alight', ctx);
+  if (destCandidates.length === 0) return null;
 
   const startEndDist = haversineDistance(
-    pattern.coords[0][0], pattern.coords[0][1],
-    pattern.coords[pattern.coords.length - 1][0], pattern.coords[pattern.coords.length - 1][1]
+    pattern.coords[0][0],
+    pattern.coords[0][1],
+    pattern.coords[pattern.coords.length - 1][0],
+    pattern.coords[pattern.coords.length - 1][1]
   );
   // Strictly only true closed loops (where terminus connects back to start within 300 meters)
   const isTrueCircularLoop = startEndDist < 300;
@@ -465,62 +859,76 @@ export function findOptimalDirectRide(
   let bestMatch: DirectRideMatch | null = null;
   let bestScore = Infinity;
 
-  for (const b of originCandidates) {
-    for (const a of destCandidates) {
+  for (const bCand of originCandidates) {
+    for (const aCand of destCandidates) {
+      let bSnap = bCand.snap;
+      let aSnap = aCand.snap;
+      let walkOriginGeo = bCand.walkCoords;
+      let walkDestGeo = aCand.walkCoords;
+      let walkOriginMeters = bCand.walkMeters;
+      let walkDestMeters = aCand.walkMeters;
+
       let rideDist = 0;
       let rideGeo: [number, number][] | null = null;
 
-      if (a.distanceAlongRouteMeters >= b.distanceAlongRouteMeters + 250 && b.index <= a.index) {
-        rideDist = a.distanceAlongRouteMeters - b.distanceAlongRouteMeters;
-        rideGeo = [
-          [b.lat, b.lng],
-          ...pattern.coords.slice(b.index + 1, a.index + 1),
-          [a.lat, a.lng]
-        ];
-      } else if (isTrueCircularLoop && b.index > a.index) {
-        rideDist = (pattern.totalDistance - b.distanceAlongRouteMeters) + a.distanceAlongRouteMeters;
+      // If unconstrained trimming inverted order on a tight road/loop, try constrained re-trim
+      if (
+        !isTrueCircularLoop &&
+        aSnap.distanceAlongRouteMeters < bSnap.distanceAlongRouteMeters + MIN_RIDE_METERS &&
+        bCand.isRoadRouted
+      ) {
+        const retrimmedB = trimWalkToFirstCorridorContact(
+          origin,
+          bCand.rawWalkCoords,
+          bSnap,
+          pattern,
+          'board',
+          { maxDistAlong: aSnap.distanceAlongRouteMeters - MIN_RIDE_METERS }
+        );
+        if (retrimmedB.snap.distanceAlongRouteMeters <= aSnap.distanceAlongRouteMeters - MIN_RIDE_METERS) {
+          bSnap = retrimmedB.snap;
+          walkOriginGeo = retrimmedB.walkCoords;
+          walkOriginMeters = retrimmedB.walkMeters;
+        }
+      }
+
+      if (
+        aSnap.distanceAlongRouteMeters >= bSnap.distanceAlongRouteMeters + MIN_RIDE_METERS &&
+        bSnap.index <= aSnap.index
+      ) {
+        rideDist = aSnap.distanceAlongRouteMeters - bSnap.distanceAlongRouteMeters;
+        rideGeo = buildRideSegmentGeometry(pattern, bSnap, aSnap, false);
+      } else if (isTrueCircularLoop && bSnap.index > aSnap.index) {
+        rideDist = pattern.totalDistance - bSnap.distanceAlongRouteMeters + aSnap.distanceAlongRouteMeters;
         if (rideDist >= 300 && rideDist <= pattern.totalDistance) {
-          rideGeo = [
-            [b.lat, b.lng],
-            ...pattern.coords.slice(b.index + 1),
-            ...pattern.coords.slice(0, a.index + 1),
-            [a.lat, a.lng]
-          ];
+          rideGeo = buildRideSegmentGeometry(pattern, bSnap, aSnap, true);
         }
       }
 
       if (!rideGeo || rideDist <= 0) continue;
 
-      // Primary objective: minimize actual walking distance. Tie breaker: directness of ride
-      const totalWalk = b.distanceMeters + a.distanceMeters;
-      const score = totalWalk * 1000 + (rideDist * 0.05);
+      const penaltyO = bCand.effectiveScoreMeters - bCand.walkMeters;
+      const penaltyD = aCand.effectiveScoreMeters - aCand.walkMeters;
+      const effectiveWalk = walkOriginMeters + walkDestMeters + penaltyO + penaltyD;
+      const score = effectiveWalk * 1000 + rideDist * 0.05;
 
       if (score < bestScore) {
         bestScore = score;
-        const bKey = `${b.lat.toFixed(5)},${b.lng.toFixed(5)}`;
-        const aKey = `${a.lat.toFixed(5)},${a.lng.toFixed(5)}`;
         bestMatch = {
-          snapOrigin: b,
-          snapDest: a,
+          snapOrigin: { ...bSnap, distanceMeters: walkOriginMeters },
+          snapDest: { ...aSnap, distanceMeters: walkDestMeters },
           rideDistMeters: rideDist,
           rideGeometry: rideGeo,
-          walkOriginGeometry: walkCache?.origin.get(bKey)?.coords,
-          walkDestGeometry: walkCache?.dest.get(aKey)?.coords
+          walkOriginGeometry: walkOriginGeo,
+          walkDestGeometry: walkDestGeo,
+          walkOriginMeters,
+          walkDestMeters
         };
       }
     }
   }
 
   return bestMatch;
-}
-
-// Retain legacy fastSnap as an alias for general coordinate projection
-function fastSnap(
-  point: { lat: number; lng: number },
-  pattern: PrecomputedPattern,
-  maxDistanceMeters = 800
-): SnappedPoint | null {
-  return findFirstContactSnap(point, pattern, maxDistanceMeters, 'board');
 }
 
 let cachedFeatures: GeoJsonFeature[] | null = null;
@@ -540,10 +948,23 @@ function getTransitAssetUrl(relPath: string): string {
 }
 
 async function fetchTransitAsset(path: string): Promise<Response> {
+  // Node.js verification / test environment support
+  if (typeof window === 'undefined') {
+    const fs = await import('node:fs');
+    const nodePath = await import('node:path');
+    const clean = path.startsWith('/') ? path.slice(1) : path;
+    const diskPath = nodePath.resolve(process.cwd(), 'public', clean);
+    if (fs.existsSync(diskPath)) {
+      const content = fs.readFileSync(diskPath, 'utf-8');
+      return new Response(content, { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    return new Response(null, { status: 404 });
+  }
+
   const primaryUrl = getTransitAssetUrl(path);
   const fallbackUrl = path.startsWith('/') ? path : `/${path}`;
 
-  return transitCacheService.getTransitAssetWithCache(primaryUrl, async (targetUrl) => {
+  return transitCacheService.getTransitAssetWithCache(primaryUrl, async targetUrl => {
     try {
       const res = await fetch(targetUrl);
       if (res && res.ok) return res;
@@ -562,12 +983,13 @@ export async function loadTransitData(): Promise<{
   }
 
   try {
-    const [geojsonRes, routesRes, busRes, roadMatchedRes, transferLookupRes] = await Promise.all([
+    const [geojsonRes, routesRes, busRes, roadMatchedRes, transferLookupRes, unsafeSegRes] = await Promise.all([
       fetchTransitAsset('/data/transport/davao-routes.geojson'),
       fetchTransitAsset('/data/transport/davao-routes.json'),
       fetchTransitAsset('/data/davaoBusRoutes.json').catch(() => null),
       fetchTransitAsset('/data/transport/davao-road-matched-patterns.json').catch(() => null),
-      fetchTransitAsset('/data/transport/davao-transfer-lookup.json').catch(() => null)
+      fetchTransitAsset('/data/transport/davao-transfer-lookup.json').catch(() => null),
+      fetchTransitAsset('/data/transport/davao-unsafe-segments.json').catch(() => null)
     ]);
 
     const geojsonData = await geojsonRes.json();
@@ -579,6 +1001,17 @@ export async function loadTransitData(): Promise<{
         cachedTransferLookup = await transferLookupRes.json();
       } catch (tlErr) {
         console.warn('[DavaoTransitRouter] Transfer lookup parse warning:', tlErr);
+      }
+    }
+
+    if (unsafeSegRes && unsafeSegRes.ok) {
+      try {
+        const unsafeJson = await unsafeSegRes.json();
+        if (unsafeJson && unsafeJson.bySegmentKey) {
+          cachedUnsafeSegmentsByKey = unsafeJson.bySegmentKey;
+        }
+      } catch (usErr) {
+        console.warn('[DavaoTransitRouter] Unsafe segments parse warning:', usErr);
       }
     }
 
@@ -595,7 +1028,7 @@ export async function loadTransitData(): Promise<{
 
     const rawJeepFeatures = (geojsonData.features || []) as GeoJsonFeature[];
     const jeepFeatures = rawJeepFeatures.map(f => {
-      const patternKey = `${f.properties.routeId}-pattern-${f.properties.direction}`;
+      const patternKey = getPatternKey(f);
       const matched = roadMatchedEntries[patternKey];
       if (matched && Array.isArray(matched.coordinates) && matched.coordinates.length >= 2) {
         return {
@@ -619,9 +1052,11 @@ export async function loadTransitData(): Promise<{
             if (bf.properties?.kind === 'line' && bf.geometry?.coordinates?.length >= 2) {
               const rCode = bf.properties.route || 'DC Bus';
               const rMeta = (DAVAO_BUS_ROUTES as Record<string, any>)[rCode];
-              const shiftVal = bf.properties.shift === 'PM' ? 'PM' : bf.properties.shift === 'AM' ? 'AM' : undefined;
+              const shiftVal =
+                bf.properties.shift === 'PM' ? 'PM' : bf.properties.shift === 'AM' ? 'AM' : undefined;
               const rawDir = bf.properties.direction;
-              const direction = (rawDir === 'back' || rawDir === 'return' || rawDir === 'going') ? rawDir : 'going';
+              const direction =
+                rawDir === 'back' || rawDir === 'return' || rawDir === 'going' ? rawDir : 'going';
               busFeatures.push({
                 type: 'Feature',
                 properties: {
@@ -648,12 +1083,16 @@ export async function loadTransitData(): Promise<{
     const routeMap = new Map<string, RawTransitRoute>();
     cachedRoutes.forEach(r => routeMap.set(r.id, r));
 
-    // Pre-calculate coordinate conversions, segment distances, and bounding boxes ONCE
+    // Pre-calculate coordinate conversions, segment distances, bounding boxes, and unsafe spans ONCE
     cachedPatterns = cachedFeatures
       .filter(f => f.geometry?.coordinates?.length >= 2)
       .map(f => {
+        const patternKey = getPatternKey(f);
         const coords: [number, number][] = f.geometry.coordinates.map(([lng, lat]) => [lat, lng]);
-        let minLat = 90, maxLat = -90, minLng = 180, maxLng = -180;
+        let minLat = 90,
+          maxLat = -90,
+          minLng = 180,
+          maxLng = -180;
         let cumulative = 0;
         const distAlongSegments: number[] = [0];
 
@@ -677,12 +1116,14 @@ export async function loadTransitData(): Promise<{
         if (last[1] > maxLng) maxLng = last[1];
 
         return {
+          patternKey,
           feature: f,
           coords,
           routeInfo: routeMap.get(f.properties.routeId),
           totalDistance: cumulative,
           distAlongSegments,
-          bbox: [minLat, maxLat, minLng, maxLng]
+          bbox: [minLat, maxLat, minLng, maxLng],
+          unsafeSegments: cachedUnsafeSegmentsByKey[patternKey]
         };
       });
 
@@ -693,15 +1134,22 @@ export async function loadTransitData(): Promise<{
   }
 }
 
+function buildPickupLabel(routeCode: string, walkMeters: number): string {
+  return walkMeters > 500
+    ? `Suggested pickup point (${routeCode} • Walk or ride a Trike / Bao-Bao)`
+    : `Suggested pickup point (${routeCode})`;
+}
+
 /**
- * High-Performance Multi-Tier Transit Journey Planner (<20ms).
- * Evaluates both direct (0-transfer) and 1-transfer routes using multi-tier walk buffers.
+ * Unified Multi-Tier Transit Journey Planner.
+ * Uses the exact same street-network routing, first-corridor-contact trimming,
+ * unsafe flyover avoidance, and progressive [500m, 900m, 1400m, 2200m] tiers
+ * for BOTH Single-Ride (0-transfer) and Double-Ride (1-transfer) journeys.
  */
 export async function planTransitJourneys(
   origin: LatLng,
   destination: LatLng
 ): Promise<TransitJourney[]> {
-  // Guard against invalid coordinates or out-of-bounds locations outside Davao City
   if (!isInsideDavaoCity(origin.lat, origin.lng) || !isInsideDavaoCity(destination.lat, destination.lng)) {
     return [];
   }
@@ -709,7 +1157,7 @@ export async function planTransitJourneys(
   const { patterns } = await loadTransitData();
   if (!patterns.length) return [];
 
-  // Filter DC Bus patterns by active DIBS Manila operating shift (excludes Sunday/off-shift hours and inactive shift lines)
+  // Filter DC Bus patterns by active DIBS Manila operating shift
   const dibsStatus = getDibsServiceStatus();
   const activeBusShift: 'AM' | 'PM' | null =
     dibsStatus.currentShift === 'morning'
@@ -718,7 +1166,7 @@ export async function planTransitJourneys(
         ? 'PM'
         : null;
 
-  const activePatterns = patterns.filter((item) => {
+  const activePatterns = patterns.filter(item => {
     if (item.feature.properties.mode !== 'dc_bus') return true;
     if (!activeBusShift) return false;
     const itemShift = item.feature.properties.shift;
@@ -727,41 +1175,58 @@ export async function planTransitJourneys(
 
   // Pre-initialize offline pedestrian graph search trees once for instant street routing
   const pedestrianGraph = await loadPedestrianGraph();
-  const originSnap = pedestrianGraph?.snap({ latitude: origin.lat, longitude: origin.lng });
-  const originTree = (originSnap && pedestrianGraph) ? pedestrianGraph.createSearchTree(originSnap) : null;
-  const destSnap = pedestrianGraph?.snap({ latitude: destination.lat, longitude: destination.lng });
-  const destTree = (destSnap && pedestrianGraph) ? pedestrianGraph.createSearchTree(destSnap, { reverse: true }) : null;
+  const originSnap =
+    pedestrianGraph?.snap({ latitude: origin.lat, longitude: origin.lng }, 250) ||
+    pedestrianGraph?.snap({ latitude: origin.lat, longitude: origin.lng }, 450);
+  const originTree =
+    originSnap && pedestrianGraph ? pedestrianGraph.createSearchTree(originSnap, { maxCost: 6000 }) : null;
 
-  const walkCache = {
-    origin: new Map<string, { distance: number; coords: [number, number][] }>(),
-    dest: new Map<string, { distance: number; coords: [number, number][] }>()
+  const destSnap =
+    pedestrianGraph?.snap({ latitude: destination.lat, longitude: destination.lng }, 250) ||
+    pedestrianGraph?.snap({ latitude: destination.lat, longitude: destination.lng }, 450);
+  const destTree =
+    destSnap && pedestrianGraph
+      ? pedestrianGraph.createSearchTree(destSnap, { reverse: true, maxCost: 6000 })
+      : null;
+
+  const resolverCtx: AccessResolverContext = {
+    origin,
+    destination,
+    pedestrianGraph,
+    originTree,
+    destTree,
+    walkCache: {
+      origin: new Map(),
+      dest: new Map()
+    },
+    patternAccessCache: {
+      origin: new Map(),
+      dest: new Map()
+    }
   };
 
-  const directWalkDist = haversineDistance(
-    origin.lat,
-    origin.lng,
-    destination.lat,
-    destination.lng
-  );
+  const directWalkDist = haversineDistance(origin.lat, origin.lng, destination.lat, destination.lng);
+  let directWalkGeo: [number, number][] = [
+    [origin.lat, origin.lng],
+    [destination.lat, destination.lng]
+  ];
+  let actualDirectWalkDist = directWalkDist;
 
-  const directWalkMinutes = walkMetersToMinutes(directWalkDist, 2);
+  if (directWalkDist <= 1800 && originTree && destSnap) {
+    try {
+      const r = originTree.routeTo(destSnap);
+      if (r && Array.isArray(r.coordinates) && r.coordinates.length >= 2) {
+        directWalkGeo = r.coordinates.map(([lon, lat]: [number, number]) => [lat, lon]);
+        actualDirectWalkDist = r.distanceMeters;
+      }
+    } catch {}
+  }
+
+  const directWalkMinutes = walkMetersToMinutes(actualDirectWalkDist, 2);
   const candidates: TransitJourney[] = [];
 
   // If destination is close (< 650m), provide direct walk option
   if (directWalkDist <= 650) {
-    let walkGeo: [number, number][] = [
-      [origin.lat, origin.lng],
-      [destination.lat, destination.lng]
-    ];
-    if (originTree && destSnap) {
-      try {
-        const r = originTree.routeTo(destSnap);
-        if (r && Array.isArray(r.coordinates) && r.coordinates.length >= 2) {
-          walkGeo = r.coordinates.map(([lon, lat]: [number, number]) => [lat, lon]);
-        }
-      } catch {}
-    }
-
     candidates.push({
       id: 'walk-direct',
       tier: 'best',
@@ -770,8 +1235,8 @@ export async function planTransitJourneys(
       walkingMinutes: Math.max(2, directWalkMinutes),
       ridingMinutes: 0,
       waitMinutes: 0,
-      totalDistanceKm: Math.round((directWalkDist / 1000) * 10) / 10,
-      totalWalkingMeters: Math.round(directWalkDist),
+      totalDistanceKm: Math.round((actualDirectWalkDist / 1000) * 10) / 10,
+      totalWalkingMeters: Math.round(actualDirectWalkDist),
       totalStudentFare: 0,
       fareFormatted: 'Free (Walking)',
       transfersCount: 0,
@@ -787,71 +1252,73 @@ export async function planTransitJourneys(
           toName: destination.name || 'Destination',
           fromCoords: [origin.lat, origin.lng],
           toCoords: [destination.lat, destination.lng],
-          distanceMeters: Math.round(directWalkDist),
-          distanceKm: Math.round((directWalkDist / 1000) * 10) / 10,
+          distanceMeters: Math.round(actualDirectWalkDist),
+          distanceKm: Math.round((actualDirectWalkDist / 1000) * 10) / 10,
           durationMinutes: Math.max(2, directWalkMinutes),
-          geometry: walkGeo
+          geometry: directWalkGeo
         }
       ]
     });
   }
 
-  // Multi-tier walk snapping: Tier 1 (500m nearby), Tier 2 (900m standard), Tier 3 (1400m wide)
-  const SNAP_TIERS = [500, 900, 1400];
-  const seenRouteIds = new Set<string>();
+  // 1. UNIFIED SINGLE-RIDE (0-Transfer) SEARCH across progressive tiers [500, 900, 1400, 2200]
+  const seenDirectRouteKeys = new Set<string>();
+  let directCount = 0;
 
   for (const snapTier of SNAP_TIERS) {
     let pIdx = 0;
     for (const item of activePatterns) {
       pIdx++;
-      if (pIdx % 14 === 0) {
-        // Yield to browser event loop to prevent mobile CPU spikes and frame drops
+      if (pIdx % 16 === 0) {
         await new Promise(r => setTimeout(r, 0));
       }
-
-      // Optimal direct ride search: evaluates all candidate pairs and minimizes total pedestrian walk
-      const directMatch = findOptimalDirectRide(
-        origin,
-        destination,
-        item,
-        snapTier,
-        originTree,
-        destTree,
-        pedestrianGraph,
-        walkCache
-      );
-      if (!directMatch) continue;
 
       const routeId = item.feature.properties.routeId;
       const direction = item.feature.properties.direction;
       const routeKey = `${routeId}-${direction}`;
-      if (seenRouteIds.has(routeKey)) continue;
+      if (seenDirectRouteKeys.has(routeKey)) continue;
 
-      const { snapOrigin, snapDest, rideDistMeters, rideGeometry, walkOriginGeometry, walkDestGeometry } = directMatch;
+      const directMatch = findOptimalDirectRide(origin, destination, item, snapTier, resolverCtx);
+      if (!directMatch) continue;
 
-      const walkMeters = snapOrigin.distanceMeters + snapDest.distanceMeters;
-      if (walkMeters > directWalkDist && directWalkDist < 750) continue;
+      const {
+        snapOrigin,
+        snapDest,
+        rideDistMeters,
+        rideGeometry,
+        walkOriginGeometry,
+        walkDestGeometry,
+        walkOriginMeters,
+        walkDestMeters
+      } = directMatch;
 
-      seenRouteIds.add(routeKey);
+      const walkMeters = walkOriginMeters + walkDestMeters;
+      if (walkMeters > actualDirectWalkDist && actualDirectWalkDist < 850) continue;
+
+      seenDirectRouteKeys.add(routeKey);
+      directCount++;
 
       const isBus = item.feature.properties.mode === 'dc_bus';
-      const fare = isBus ? calculateFreeBusFare(rideDistMeters) : calculateStudentFare(rideDistMeters);
+      const isModern = item.feature.properties.mode === 'modern_jeepney';
+      const fare = isBus
+        ? calculateFreeBusFare(rideDistMeters)
+        : calculateStudentFare(rideDistMeters, isModern ? 'modern' : 'traditional');
       const speedMpm = isBus ? 350 : 280;
       const rideMins = Math.max(3, Math.round(rideDistMeters / speedMpm));
-      const walkMins = walkMetersToMinutes(walkMeters);
+      const walkOriginMins = walkMetersToMinutes(walkOriginMeters);
+      const walkDestMins = walkMetersToMinutes(walkDestMeters);
+      const walkMins = walkOriginMins + walkDestMins;
       const boardingWaitMins = isBus ? 5 : 3;
       const totalMins = rideMins + walkMins + boardingWaitMins;
       const routeColor = item.feature.properties.color || getRouteColor(routeId);
 
-      const routeName = item.feature.properties.name || item.routeInfo?.name || (isBus ? `DC Bus ${routeId}` : 'Davao Jeep');
-      const routeCode = isBus 
-        ? (item.feature.properties.routeId || 'DC Bus')
-        : (item.routeInfo?.shortName || item.routeInfo?.routeCode || routeName);
+      const routeName =
+        item.feature.properties.name || item.routeInfo?.name || (isBus ? `DC Bus ${routeId}` : 'Davao Jeep');
+      const routeCode = isBus
+        ? item.feature.properties.routeId || 'DC Bus'
+        : item.routeInfo?.shortName || item.routeInfo?.routeCode || routeName;
 
-      const isLongWalkToPickup = snapOrigin.distanceMeters > 500;
-      const pickupTitle = isLongWalkToPickup
-        ? `Suggested pickup point (${routeCode} • Walk or ride a Trike / Bao-Bao)`
-        : `Suggested pickup point (${routeCode})`;
+      const pickupTitle = buildPickupLabel(routeCode, walkOriginMeters);
 
       const legs: JourneyLeg[] = [
         {
@@ -862,26 +1329,21 @@ export async function planTransitJourneys(
           toName: pickupTitle,
           fromCoords: [origin.lat, origin.lng],
           toCoords: [snapOrigin.lat, snapOrigin.lng],
-          distanceMeters: Math.round(snapOrigin.distanceMeters),
-          distanceKm: Math.round((snapOrigin.distanceMeters / 1000) * 10) / 10,
-          durationMinutes: walkMetersToMinutes(snapOrigin.distanceMeters),
-          geometry: walkOriginGeometry && walkOriginGeometry.length >= 2
-            ? walkOriginGeometry
-            : [
-                [origin.lat, origin.lng],
-                [snapOrigin.lat, snapOrigin.lng]
-              ]
+          distanceMeters: Math.round(walkOriginMeters),
+          distanceKm: Math.round((walkOriginMeters / 1000) * 10) / 10,
+          durationMinutes: walkOriginMins,
+          geometry: walkOriginGeometry
         },
         {
           id: `ride-${routeKey}`,
           type: 'ride',
-          mode: isBus ? 'dc_bus' : 'traditional_jeepney',
+          mode: isBus ? 'dc_bus' : isModern ? 'modern_jeepney' : 'traditional_jeepney',
           routeId,
           routeName,
           routeCode,
           color: routeColor,
-          fromName: `Suggested pickup point (${Math.round(snapOrigin.distanceMeters)}m walk)`,
-          toName: `Suggested drop-off point (${Math.round(snapDest.distanceMeters)}m to dest)`,
+          fromName: `Suggested pickup point (${Math.round(walkOriginMeters)}m ${walkOriginMeters > 500 ? 'walk/trike' : 'walk'})`,
+          toName: `Suggested drop-off point (${Math.round(walkDestMeters)}m to dest)`,
           fromCoords: [snapOrigin.lat, snapOrigin.lng],
           toCoords: [snapDest.lat, snapDest.lng],
           distanceMeters: Math.round(rideDistMeters),
@@ -898,15 +1360,10 @@ export async function planTransitJourneys(
           toName: destination.name || 'Destination',
           fromCoords: [snapDest.lat, snapDest.lng],
           toCoords: [destination.lat, destination.lng],
-          distanceMeters: Math.round(snapDest.distanceMeters),
-          distanceKm: Math.round((snapDest.distanceMeters / 1000) * 10) / 10,
-          durationMinutes: walkMetersToMinutes(snapDest.distanceMeters),
-          geometry: walkDestGeometry && walkDestGeometry.length >= 2
-            ? walkDestGeometry
-            : [
-                [snapDest.lat, snapDest.lng],
-                [destination.lat, destination.lng]
-              ]
+          distanceMeters: Math.round(walkDestMeters),
+          distanceKm: Math.round((walkDestMeters / 1000) * 10) / 10,
+          durationMinutes: walkDestMins,
+          geometry: walkDestGeometry
         }
       ];
 
@@ -925,261 +1382,381 @@ export async function planTransitJourneys(
         transfersCount: 0,
         originLabel: origin.name || 'My current location',
         destinationLabel: destination.name || 'Destination',
-        summaryTitle: routeCode && routeName && routeCode.trim().toLowerCase() !== routeName.trim().toLowerCase() 
-          ? `${routeCode} • ${routeName}` 
-          : (routeCode || routeName || 'Transit Ride'),
+        summaryTitle:
+          routeCode && routeName && routeCode.trim().toLowerCase() !== routeName.trim().toLowerCase()
+            ? `${routeCode} • ${routeName}`
+            : routeCode || routeName || 'Transit Ride',
         legs
       });
     }
-    if (candidates.length >= 10) break;
+
+    // Stop expanding tiers once we have ample direct options at a close walk radius
+    if (directCount >= 8) break;
+    if (snapTier >= 1400 && directCount >= 4) break;
   }
 
-  // 2. High-Precision 1-Transfer Dual Route Search (Destination-First Proximity)
+  // 2. UNIFIED DOUBLE-RIDE (1-Transfer) SEARCH using the EXACT SAME street-routed & corridor-trimmed mind!
   if (cachedTransferLookup && directWalkDist > 650) {
-    const originMatches: { pattern: PrecomputedPattern; patternKey: string; snapO: SnappedPoint }[] = [];
-    const destMatches: { pattern: PrecomputedPattern; patternKey: string; snapD: SnappedPoint }[] = [];
+    const bestPairMap = new Map<
+      string,
+      {
+        score: number;
+        pattern1: PrecomputedPattern;
+        pattern2: PrecomputedPattern;
+        candO: ResolvedCorridorAccess;
+        candD: ResolvedCorridorAccess;
+        conn: TransferConnection;
+        r1Dist: number;
+        r2Dist: number;
+      }
+    >();
 
-    // Search buffer: 600m nearby, expanding to 950m for distant trips
-    const walkBuffer = directWalkDist > 3000 ? 950 : 650;
+    for (const snapTier of SNAP_TIERS) {
+      const originMatches: { pattern: PrecomputedPattern; candidates: ResolvedCorridorAccess[] }[] = [];
+      const destMatches: { pattern: PrecomputedPattern; candidates: ResolvedCorridorAccess[] }[] = [];
 
-    for (const item of activePatterns) {
-      const pKey = `${item.feature.properties.routeId}-pattern-${item.feature.properties.direction}`;
-      const sO = findFirstContactSnap(origin, item, walkBuffer, 'board');
-      if (sO) {
-        originMatches.push({ pattern: item, patternKey: pKey, snapO: sO });
+      let pIdx = 0;
+      for (const item of activePatterns) {
+        pIdx++;
+        if (pIdx % 20 === 0) {
+          await new Promise(r => setTimeout(r, 0));
+        }
+
+        // Reuse the exact same street-routed, corridor-trimmed access resolver as Single-Ride!
+        const oCands = resolvePatternAccessCandidates(item, snapTier, 'board', resolverCtx);
+        if (oCands.length > 0) {
+          originMatches.push({ pattern: item, candidates: oCands.slice(0, 3) });
+        }
+
+        const dCands = resolvePatternAccessCandidates(item, snapTier, 'alight', resolverCtx);
+        if (dCands.length > 0) {
+          destMatches.push({ pattern: item, candidates: dCands.slice(0, 3) });
+        }
       }
 
-      const sD = findFirstContactSnap(destination, item, walkBuffer, 'alight');
-      if (sD) {
-        destMatches.push({ pattern: item, patternKey: pKey, snapD: sD });
-      }
-    }
+      // Prioritize corridors that drop off closest (by real street walk) to Destination
+      destMatches.sort((a, b) => a.candidates[0].effectiveScoreMeters - b.candidates[0].effectiveScoreMeters);
+      originMatches.sort((a, b) => a.candidates[0].effectiveScoreMeters - b.candidates[0].effectiveScoreMeters);
 
-    // Crucial Bug Fix: Sort destMatches so routes dropping off closest to Destination are prioritized first
-    destMatches.sort((a, b) => a.snapD.distanceMeters - b.snapD.distanceMeters);
+      for (const mD of destMatches) {
+        const pKey2 = mD.pattern.patternKey;
+        const rId2 = mD.pattern.feature.properties.routeId;
 
-    const bestPairMap = new Map<string, { journey: TransitJourney; score: number }>();
+        for (const mO of originMatches) {
+          const pKey1 = mO.pattern.patternKey;
+          const rId1 = mO.pattern.feature.properties.routeId;
+          if (rId1 === rId2) continue;
 
-    for (const mD of destMatches) {
-      const pKey2 = mD.patternKey;
-      const rId2 = mD.pattern.feature.properties.routeId;
+          const connections = cachedTransferLookup[pKey1]?.[pKey2];
+          if (!connections || connections.length === 0) continue;
 
-      for (const mO of originMatches) {
-        const pKey1 = mO.patternKey;
-        const rId1 = mO.pattern.feature.properties.routeId;
+          const pairKey = `${rId1}->${rId2}`;
 
-        // Skip same route
-        if (rId1 === rId2) continue;
-        const pairKey = `${rId1}->${rId2}`;
+          let bestCombo: {
+            candO: ResolvedCorridorAccess;
+            candD: ResolvedCorridorAccess;
+            conn: TransferConnection;
+            r1Dist: number;
+            r2Dist: number;
+            score: number;
+          } | null = null;
 
-        // Query authentic transfer junctions between Pattern 1 and Pattern 2
-        const connections = cachedTransferLookup[pKey1]?.[pKey2];
-        if (!connections || connections.length === 0) continue;
+          for (const rawCandO of mO.candidates) {
+            for (const rawCandD of mD.candidates) {
+              for (const conn of connections) {
+                if (conn.walkM > 450) continue;
 
-        // Find the optimal transfer junction along the travel vector
-        let bestConn: TransferConnection | null = null;
-        let bestConnScore = Infinity;
+                let candO = rawCandO;
+                let candD = rawCandD;
 
-        for (const conn of connections) {
-          // Commuter must ride Pattern 1 FORWARD to the transfer point
-          if (conn.fromDist < mO.snapO.distanceAlongRouteMeters + 300) continue;
+                // Ensure forward ride on Leg 1; if unconstrained trim overshot conn.fromDist, re-trim constrained
+                if (
+                  conn.fromDist < candO.snap.distanceAlongRouteMeters + MIN_RIDE_METERS &&
+                  candO.isRoadRouted
+                ) {
+                  const retrimmedO = trimWalkToFirstCorridorContact(
+                    origin,
+                    candO.rawWalkCoords,
+                    candO.snap,
+                    mO.pattern,
+                    'board',
+                    { maxDistAlong: conn.fromDist - MIN_RIDE_METERS }
+                  );
+                  if (retrimmedO.snap.distanceAlongRouteMeters <= conn.fromDist - MIN_RIDE_METERS) {
+                    candO = {
+                      ...candO,
+                      snap: retrimmedO.snap,
+                      walkCoords: retrimmedO.walkCoords,
+                      walkMeters: retrimmedO.walkMeters,
+                      effectiveScoreMeters: retrimmedO.walkMeters
+                    };
+                  }
+                }
+                if (conn.fromDist < candO.snap.distanceAlongRouteMeters + MIN_RIDE_METERS) continue;
 
-          // Commuter must ride Pattern 2 FORWARD from transfer point to destination
-          if (mD.snapD.distanceAlongRouteMeters < conn.toDist + 300) continue;
+                // Ensure forward ride on Leg 2; if unconstrained trim undershot conn.toDist, re-trim constrained
+                if (
+                  candD.snap.distanceAlongRouteMeters < conn.toDist + MIN_RIDE_METERS &&
+                  candD.isRoadRouted
+                ) {
+                  const retrimmedD = trimWalkToFirstCorridorContact(
+                    destination,
+                    candD.rawWalkCoords,
+                    candD.snap,
+                    mD.pattern,
+                    'alight',
+                    { minDistAlong: conn.toDist + MIN_RIDE_METERS }
+                  );
+                  if (retrimmedD.snap.distanceAlongRouteMeters >= conn.toDist + MIN_RIDE_METERS) {
+                    candD = {
+                      ...candD,
+                      snap: retrimmedD.snap,
+                      walkCoords: retrimmedD.walkCoords,
+                      walkMeters: retrimmedD.walkMeters,
+                      effectiveScoreMeters: retrimmedD.walkMeters
+                    };
+                  }
+                }
+                if (candD.snap.distanceAlongRouteMeters < conn.toDist + MIN_RIDE_METERS) continue;
 
-          // Transfer walk between junctions must be reasonable (<= 450m)
-          if (conn.walkM > 450) continue;
+                const r1Dist = conn.fromDist - candO.snap.distanceAlongRouteMeters;
+                const r2Dist = candD.snap.distanceAlongRouteMeters - conn.toDist;
+                const effTotalWalk = candO.effectiveScoreMeters + conn.walkM + candD.effectiveScoreMeters;
+                const score = effTotalWalk * 2.5 + candD.effectiveScoreMeters * 1.2 + (r1Dist + r2Dist) * 0.05;
 
-          const totalWalk = mO.snapO.distanceMeters + conn.walkM + mD.snapD.distanceMeters;
-          const r1Dist = conn.fromDist - mO.snapO.distanceAlongRouteMeters;
-          const r2Dist = mD.snapD.distanceAlongRouteMeters - conn.toDist;
+                if (!bestCombo || score < bestCombo.score) {
+                  bestCombo = { candO, candD, conn, r1Dist, r2Dist, score };
+                }
+              }
+            }
+          }
 
-          // Commuter score: prioritize minimal walk at destination (1.5x) and minimal transfer walk (2.5x)
-          const score = (totalWalk * 2.5) + (mD.snapD.distanceMeters * 1.5) + ((r1Dist + r2Dist) * 0.05);
-          if (score < bestConnScore) {
-            bestConnScore = score;
-            bestConn = conn;
+          if (!bestCombo) continue;
+
+          const { candO, candD, conn, r1Dist, r2Dist } = bestCombo;
+          const isBus1 = mO.pattern.feature.properties.mode === 'dc_bus';
+          const isBus2 = mD.pattern.feature.properties.mode === 'dc_bus';
+          const speed1 = isBus1 ? 350 : 280;
+          const speed2 = isBus2 ? 350 : 280;
+          const ride1Mins = Math.max(3, Math.round(r1Dist / speed1));
+          const ride2Mins = Math.max(3, Math.round(r2Dist / speed2));
+          const totalWalkMeters = candO.walkMeters + conn.walkM + candD.walkMeters;
+          const walkMins =
+            walkMetersToMinutes(candO.walkMeters) +
+            walkMetersToMinutes(conn.walkM) +
+            walkMetersToMinutes(candD.walkMeters);
+          const totalWaitMins = (isBus1 ? 5 : 3) + 5;
+          const totalMins = ride1Mins + ride2Mins + walkMins + totalWaitMins;
+
+          // Walking domination pruning against actual street walk
+          const timeSaved = directWalkMinutes - totalMins;
+          const walkSaved = actualDirectWalkDist - totalWalkMeters;
+          if (timeSaved <= 0 && walkSaved <= 0 && directWalkDist < 1800) continue;
+
+          const generalizedScore =
+            totalMins +
+            walkMins * 2.2 +
+            candD.effectiveScoreMeters * 0.04 +
+            (candO.effectiveScoreMeters - candO.walkMeters) * 0.05;
+
+          const prevBest = bestPairMap.get(pairKey);
+          if (!prevBest || generalizedScore < prevBest.score) {
+            bestPairMap.set(pairKey, {
+              score: generalizedScore,
+              pattern1: mO.pattern,
+              pattern2: mD.pattern,
+              candO,
+              candD,
+              conn,
+              r1Dist,
+              r2Dist
+            });
           }
         }
-
-        if (!bestConn) continue;
-
-        const r1Dist = bestConn.fromDist - mO.snapO.distanceAlongRouteMeters;
-        const r2Dist = mD.snapD.distanceAlongRouteMeters - bestConn.toDist;
-        const isBus1 = mO.pattern.feature.properties.mode === 'dc_bus';
-        const isBus2 = mD.pattern.feature.properties.mode === 'dc_bus';
-        const fare1 = isBus1 ? calculateFreeBusFare(r1Dist) : calculateStudentFare(r1Dist);
-        const fare2 = isBus2 ? calculateFreeBusFare(r2Dist) : calculateStudentFare(r2Dist);
-        const totalFare = fare1.studentFare + fare2.studentFare;
-
-        const speed1 = isBus1 ? 350 : 280;
-        const speed2 = isBus2 ? 350 : 280;
-        const ride1Mins = Math.max(3, Math.round(r1Dist / speed1));
-        const ride2Mins = Math.max(3, Math.round(r2Dist / speed2));
-        const totalWalkMeters = mO.snapO.distanceMeters + bestConn.walkM + mD.snapD.distanceMeters;
-        const walkMins = walkMetersToMinutes(totalWalkMeters, 2);
-        const boardingWaitMins = isBus1 ? 5 : 3;
-        const transferWaitMins = 5;
-        const totalWaitMins = boardingWaitMins + transferWaitMins;
-        const totalMins = ride1Mins + ride2Mins + walkMins + totalWaitMins;
-
-        // Walking Domination Pruning: reject if commuter would arrive faster and walk less by walking directly
-        const directWalkMins = walkMetersToMinutes(directWalkDist * 1.3);
-        const timeSaved = directWalkMins - totalMins;
-        const walkSaved = (directWalkDist * 1.3) - totalWalkMeters;
-        if (timeSaved <= 0 && walkSaved <= 0 && directWalkDist < 1800) {
-          continue;
-        }
-
-        const generalizedScore = totalMins + (walkMins * 2.5) + (mD.snapD.distanceMeters * 0.05);
-        const prevBest = bestPairMap.get(pairKey);
-        if (prevBest && prevBest.score <= generalizedScore) {
-          continue;
-        }
-
-        const routeCode1 = isBus1 ? rId1 : (mO.pattern.routeInfo?.shortName || mO.pattern.routeInfo?.routeCode || mO.pattern.feature.properties.name);
-        const routeCode2 = isBus2 ? rId2 : (mD.pattern.routeInfo?.shortName || mD.pattern.routeInfo?.routeCode || mD.pattern.feature.properties.name);
-        const routeColor1 = mO.pattern.feature.properties.color || getRouteColor(rId1, 0);
-        const routeColor2 = mD.pattern.feature.properties.color || getRouteColor(rId2, 1);
-
-        const r1EndSeg = findSegmentIndexAtDistance(mO.pattern.distAlongSegments, bestConn.fromDist);
-        const r1StartSlice = mO.snapO.index + 1;
-        const r1MidCoords = r1EndSeg >= r1StartSlice
-          ? mO.pattern.coords.slice(r1StartSlice, Math.min(mO.pattern.coords.length, r1EndSeg + 1))
-          : [];
-
-        const rideGeo1: [number, number][] = [
-          [mO.snapO.lat, mO.snapO.lng],
-          ...r1MidCoords,
-          [bestConn.lat, bestConn.lng]
-        ];
-
-        const r2StartSeg = findSegmentIndexAtDistance(mD.pattern.distAlongSegments, bestConn.toDist);
-        const r2StartSlice = r2StartSeg + 1;
-        const r2MidCoords = mD.snapD.index >= r2StartSlice
-          ? mD.pattern.coords.slice(r2StartSlice, mD.snapD.index + 1)
-          : [];
-
-        const rideGeo2: [number, number][] = [
-          [bestConn.toLat, bestConn.toLng],
-          ...r2MidCoords,
-          [mD.snapD.lat, mD.snapD.lng]
-        ];
-
-        const oKey = `${mO.snapO.lat.toFixed(5)},${mO.snapO.lng.toFixed(5)}`;
-        const dKey = `${mD.snapD.lat.toFixed(5)},${mD.snapD.lng.toFixed(5)}`;
-        const walkO = walkCache?.origin.get(oKey)?.coords;
-        const walkD = walkCache?.dest.get(dKey)?.coords;
-
-        const legs: JourneyLeg[] = [
-          {
-            id: `walk-to-board-1`,
-            type: 'walk',
-            mode: 'walk',
-            fromName: origin.name || 'My current location',
-            toName: `Suggested pickup point (${routeCode1})`,
-            fromCoords: [origin.lat, origin.lng],
-            toCoords: [mO.snapO.lat, mO.snapO.lng],
-            distanceMeters: Math.round(mO.snapO.distanceMeters),
-            distanceKm: Math.round((mO.snapO.distanceMeters / 1000) * 10) / 10,
-            durationMinutes: walkMetersToMinutes(mO.snapO.distanceMeters),
-            geometry: walkO && walkO.length >= 2 ? walkO : [[origin.lat, origin.lng], [mO.snapO.lat, mO.snapO.lng]]
-          },
-          {
-            id: `ride-1`,
-            type: 'ride',
-            mode: isBus1 ? 'dc_bus' : 'traditional_jeepney',
-            routeId: rId1,
-            routeName: mO.pattern.feature.properties.name,
-            routeCode: routeCode1,
-            color: routeColor1,
-            fromName: `Board ${routeCode1}`,
-            toName: `Alight at Transfer Point (${Math.round(bestConn.walkM)}m transfer)`,
-            fromCoords: [mO.snapO.lat, mO.snapO.lng],
-            toCoords: [bestConn.lat, bestConn.lng],
-            distanceMeters: Math.round(r1Dist),
-            distanceKm: fare1.distanceKm,
-            durationMinutes: ride1Mins,
-            fare: fare1,
-            geometry: rideGeo1
-          },
-          {
-            id: `walk-transfer`,
-            type: 'transfer',
-            mode: 'walk',
-            fromName: `Alight ${routeCode1}`,
-            toName: `Board ${routeCode2}`,
-            fromCoords: [bestConn.lat, bestConn.lng],
-            toCoords: [bestConn.toLat, bestConn.toLng],
-            distanceMeters: Math.round(bestConn.walkM),
-            distanceKm: Math.round((bestConn.walkM / 1000) * 10) / 10,
-            durationMinutes: walkMetersToMinutes(bestConn.walkM),
-            geometry: [
-              [bestConn.lat, bestConn.lng],
-              [bestConn.toLat, bestConn.toLng]
-            ]
-          },
-          {
-            id: `ride-2`,
-            type: 'ride',
-            mode: isBus2 ? 'dc_bus' : 'traditional_jeepney',
-            routeId: rId2,
-            routeName: mD.pattern.feature.properties.name,
-            routeCode: routeCode2,
-            color: routeColor2,
-            fromName: `Board ${routeCode2}`,
-            toName: `Alight near ${destination.name || 'Destination'} (${Math.round(mD.snapD.distanceMeters)}m walk)`,
-            fromCoords: [bestConn.toLat, bestConn.toLng],
-            toCoords: [mD.snapD.lat, mD.snapD.lng],
-            distanceMeters: Math.round(r2Dist),
-            distanceKm: fare2.distanceKm,
-            durationMinutes: ride2Mins,
-            fare: fare2,
-            geometry: rideGeo2
-          },
-          {
-            id: `walk-to-dest-2`,
-            type: 'walk',
-            mode: 'walk',
-            fromName: `Alight ${routeCode2}`,
-            toName: destination.name || 'Destination',
-            fromCoords: [mD.snapD.lat, mD.snapD.lng],
-            toCoords: [destination.lat, destination.lng],
-            distanceMeters: Math.round(mD.snapD.distanceMeters),
-            distanceKm: Math.round((mD.snapD.distanceMeters / 1000) * 10) / 10,
-            durationMinutes: walkMetersToMinutes(mD.snapD.distanceMeters),
-            geometry: walkD && walkD.length >= 2 ? walkD : [[mD.snapD.lat, mD.snapD.lng], [destination.lat, destination.lng]]
-          }
-        ];
-
-        bestPairMap.set(pairKey, {
-          journey: {
-            id: `transfer-${rId1}-${rId2}`,
-            tier: 'other',
-            badges: [],
-            totalMinutes: totalMins,
-            walkingMinutes: walkMins,
-            ridingMinutes: ride1Mins + ride2Mins,
-            waitMinutes: totalWaitMins,
-            totalDistanceKm: Math.round(((r1Dist + r2Dist + totalWalkMeters) / 1000) * 10) / 10,
-            totalWalkingMeters: Math.round(totalWalkMeters),
-            totalStudentFare: totalFare,
-            fareFormatted: `₱${totalFare.toFixed(2)}`,
-            transfersCount: 1,
-            originLabel: origin.name || 'My current location',
-            destinationLabel: destination.name || 'Destination',
-            summaryTitle: `Ride ${routeCode1} → Transfer ${routeCode2}`,
-            legs
-          },
-          score: generalizedScore
-        });
       }
+
+      // Stop expanding transfer tiers once we have ample high-quality transfer journeys
+      if (bestPairMap.size >= 6) break;
+      if (snapTier >= 1400 && (bestPairMap.size >= 3 || directCount >= 3)) break;
     }
 
-    // Sort all scored transfer candidates by generalized score before slicing top choices
-    const transferCandidates = Array.from(bestPairMap.values());
-    transferCandidates.sort((a, b) => a.score - b.score);
-    candidates.push(...transferCandidates.slice(0, 4).map(tc => tc.journey));
+    const topTransferCombos = Array.from(bestPairMap.values())
+      .sort((a, b) => a.score - b.score)
+      .slice(0, 4);
+
+    for (const tc of topTransferCombos) {
+      const { pattern1, pattern2, candO, candD, conn, r1Dist, r2Dist } = tc;
+      const rId1 = pattern1.feature.properties.routeId;
+      const rId2 = pattern2.feature.properties.routeId;
+      const isBus1 = pattern1.feature.properties.mode === 'dc_bus';
+      const isBus2 = pattern2.feature.properties.mode === 'dc_bus';
+      const isModern1 = pattern1.feature.properties.mode === 'modern_jeepney';
+      const isModern2 = pattern2.feature.properties.mode === 'modern_jeepney';
+
+      const fare1 = isBus1
+        ? calculateFreeBusFare(r1Dist)
+        : calculateStudentFare(r1Dist, isModern1 ? 'modern' : 'traditional');
+      const fare2 = isBus2
+        ? calculateFreeBusFare(r2Dist)
+        : calculateStudentFare(r2Dist, isModern2 ? 'modern' : 'traditional');
+      const totalFare = Math.round((fare1.studentFare + fare2.studentFare) * 100) / 100;
+
+      const speed1 = isBus1 ? 350 : 280;
+      const speed2 = isBus2 ? 350 : 280;
+      const ride1Mins = Math.max(3, Math.round(r1Dist / speed1));
+      const ride2Mins = Math.max(3, Math.round(r2Dist / speed2));
+
+      // Road-snap transfer walking leg via offline pedestrian graph when transfer walk >= 20m
+      let transferGeo: [number, number][] = [
+        [conn.lat, conn.lng],
+        [conn.toLat, conn.toLng]
+      ];
+      let transferWalkMeters = Math.round(conn.walkM);
+      if (conn.walkM >= 20) {
+        try {
+          const pedTransfer = await getOfflinePedestrianRoute(
+            { lat: conn.lat, lng: conn.lng },
+            { lat: conn.toLat, lng: conn.toLng }
+          );
+          if (pedTransfer && pedTransfer.coordinates.length >= 2 && pedTransfer.distanceMeters <= 650) {
+            transferGeo = pedTransfer.coordinates;
+            transferWalkMeters = pedTransfer.distanceMeters;
+          }
+        } catch {}
+      }
+
+      const walk1Mins = walkMetersToMinutes(candO.walkMeters);
+      const transferWalkMins = transferWalkMeters <= 15 ? 1 : walkMetersToMinutes(transferWalkMeters);
+      const walk2Mins = walkMetersToMinutes(candD.walkMeters);
+      const totalWalkMeters = Math.round(candO.walkMeters + transferWalkMeters + candD.walkMeters);
+      const totalWalkMins = walk1Mins + transferWalkMins + walk2Mins;
+      const totalWaitMins = (isBus1 ? 5 : 3) + 5;
+      const totalMins = ride1Mins + ride2Mins + totalWalkMins + totalWaitMins;
+
+      const routeCode1 = isBus1
+        ? rId1
+        : pattern1.routeInfo?.shortName || pattern1.routeInfo?.routeCode || pattern1.feature.properties.name;
+      const routeCode2 = isBus2
+        ? rId2
+        : pattern2.routeInfo?.shortName || pattern2.routeInfo?.routeCode || pattern2.feature.properties.name;
+      const routeColor1 = pattern1.feature.properties.color || getRouteColor(rId1, 0);
+      const routeColor2 = pattern2.feature.properties.color || getRouteColor(rId2, 1);
+
+      const r1EndSeg = findSegmentIndexAtDistance(pattern1.distAlongSegments, conn.fromDist);
+      const rideGeo1 = buildRideSegmentGeometry(
+        pattern1,
+        candO.snap,
+        { index: r1EndSeg, lat: conn.lat, lng: conn.lng, distanceAlongRouteMeters: conn.fromDist },
+        false
+      );
+
+      const r2StartSeg = findSegmentIndexAtDistance(pattern2.distAlongSegments, conn.toDist);
+      const rideGeo2 = buildRideSegmentGeometry(
+        pattern2,
+        { index: r2StartSeg, lat: conn.toLat, lng: conn.toLng, distanceAlongRouteMeters: conn.toDist },
+        candD.snap,
+        false
+      );
+
+      const pickupTitle = buildPickupLabel(routeCode1, candO.walkMeters);
+
+      const legs: JourneyLeg[] = [
+        {
+          id: `walk-to-board-1-${rId1}-${rId2}`,
+          type: 'walk',
+          mode: 'walk',
+          fromName: origin.name || 'My current location',
+          toName: pickupTitle,
+          fromCoords: [origin.lat, origin.lng],
+          toCoords: [candO.snap.lat, candO.snap.lng],
+          distanceMeters: Math.round(candO.walkMeters),
+          distanceKm: Math.round((candO.walkMeters / 1000) * 10) / 10,
+          durationMinutes: walk1Mins,
+          geometry: candO.walkCoords
+        },
+        {
+          id: `ride-1-${rId1}-${rId2}`,
+          type: 'ride',
+          mode: isBus1 ? 'dc_bus' : isModern1 ? 'modern_jeepney' : 'traditional_jeepney',
+          routeId: rId1,
+          routeName: pattern1.feature.properties.name,
+          routeCode: routeCode1,
+          color: routeColor1,
+          fromName: `Board ${routeCode1} (${Math.round(candO.walkMeters)}m ${candO.walkMeters > 500 ? 'walk/trike' : 'walk'})`,
+          toName: `Alight at Transfer Point (${transferWalkMeters}m transfer)`,
+          fromCoords: [candO.snap.lat, candO.snap.lng],
+          toCoords: [conn.lat, conn.lng],
+          distanceMeters: Math.round(r1Dist),
+          distanceKm: fare1.distanceKm,
+          durationMinutes: ride1Mins,
+          fare: fare1,
+          geometry: rideGeo1
+        },
+        {
+          id: `walk-transfer-${rId1}-${rId2}`,
+          type: 'transfer',
+          mode: 'walk',
+          fromName: `Alight ${routeCode1}`,
+          toName: `Board ${routeCode2}`,
+          fromCoords: [conn.lat, conn.lng],
+          toCoords: [conn.toLat, conn.toLng],
+          distanceMeters: transferWalkMeters,
+          distanceKm: Math.round((transferWalkMeters / 1000) * 10) / 10,
+          durationMinutes: transferWalkMins,
+          geometry: transferGeo
+        },
+        {
+          id: `ride-2-${rId1}-${rId2}`,
+          type: 'ride',
+          mode: isBus2 ? 'dc_bus' : isModern2 ? 'modern_jeepney' : 'traditional_jeepney',
+          routeId: rId2,
+          routeName: pattern2.feature.properties.name,
+          routeCode: routeCode2,
+          color: routeColor2,
+          fromName: `Board ${routeCode2}`,
+          toName: `Alight near ${destination.name || 'Destination'} (${Math.round(candD.walkMeters)}m walk)`,
+          fromCoords: [conn.toLat, conn.toLng],
+          toCoords: [candD.snap.lat, candD.snap.lng],
+          distanceMeters: Math.round(r2Dist),
+          distanceKm: fare2.distanceKm,
+          durationMinutes: ride2Mins,
+          fare: fare2,
+          geometry: rideGeo2
+        },
+        {
+          id: `walk-to-dest-2-${rId1}-${rId2}`,
+          type: 'walk',
+          mode: 'walk',
+          fromName: `Alight ${routeCode2}`,
+          toName: destination.name || 'Destination',
+          fromCoords: [candD.snap.lat, candD.snap.lng],
+          toCoords: [destination.lat, destination.lng],
+          distanceMeters: Math.round(candD.walkMeters),
+          distanceKm: Math.round((candD.walkMeters / 1000) * 10) / 10,
+          durationMinutes: walk2Mins,
+          geometry: candD.walkCoords
+        }
+      ];
+
+      candidates.push({
+        id: `transfer-${rId1}-${rId2}`,
+        tier: 'other',
+        badges: [],
+        totalMinutes: totalMins,
+        walkingMinutes: totalWalkMins,
+        ridingMinutes: ride1Mins + ride2Mins,
+        waitMinutes: totalWaitMins,
+        totalDistanceKm: Math.round(((r1Dist + r2Dist + totalWalkMeters) / 1000) * 10) / 10,
+        totalWalkingMeters: totalWalkMeters,
+        totalStudentFare: totalFare,
+        fareFormatted: `₱${totalFare.toFixed(2)}`,
+        transfersCount: 1,
+        originLabel: origin.name || 'My current location',
+        destinationLabel: destination.name || 'Destination',
+        summaryTitle: `Ride ${routeCode1} → Transfer ${routeCode2}`,
+        legs
+      });
+    }
   }
 
   // De-duplicate candidates: keep only the best option per distinct route line
@@ -1191,25 +1768,29 @@ export async function planTransitJourneys(
       .trim();
     const key = `${c.transfersCount}-${normTitle}`;
     const existing = uniqueCandidateMap.get(key);
-    if (!existing || c.totalMinutes < existing.totalMinutes || (c.totalMinutes === existing.totalMinutes && c.totalWalkingMeters < existing.totalWalkingMeters)) {
+    if (
+      !existing ||
+      c.totalMinutes < existing.totalMinutes ||
+      (c.totalMinutes === existing.totalMinutes && c.totalWalkingMeters < existing.totalWalkingMeters)
+    ) {
       uniqueCandidateMap.set(key, c);
     }
   }
 
   const deduplicatedCandidates = Array.from(uniqueCandidateMap.values());
 
-  // Initial sort before walk enhancement: direct rides first, then least total minutes
-  deduplicatedCandidates.sort((a, b) => {
-    if (a.transfersCount !== b.transfersCount) {
-      return a.transfersCount - b.transfersCount;
-    }
-    if (a.totalMinutes !== b.totalMinutes) {
-      return a.totalMinutes - b.totalMinutes;
-    }
-    return a.totalWalkingMeters - b.totalWalkingMeters;
-  });
+  const compareJourneys = (a: TransitJourney, b: TransitJourney): number => {
+    const tierA = a.transfersCount === 0 && a.totalWalkingMeters <= 1100 ? 0 : 1;
+    const tierB = b.transfersCount === 0 && b.totalWalkingMeters <= 1100 ? 0 : 1;
+    if (tierA !== tierB) return tierA - tierB;
+    if (a.totalMinutes !== b.totalMinutes) return a.totalMinutes - b.totalMinutes;
+    if (a.totalWalkingMeters !== b.totalWalkingMeters) return a.totalWalkingMeters - b.totalWalkingMeters;
+    return a.transfersCount - b.transfersCount;
+  };
 
-  // Select top candidate options while guaranteeing cheapest (e.g. free DC Bus) and least-walking stay represented
+  deduplicatedCandidates.sort(compareJourneys);
+
+  // Select top 6 while guaranteeing cheapest (e.g. free DC Bus) and least-walking stay represented
   const topCandidates = deduplicatedCandidates.slice(0, 6);
   if (deduplicatedCandidates.length > 6) {
     const cheapestCandidate = deduplicatedCandidates.reduce((best, cur) =>
@@ -1228,7 +1809,6 @@ export async function planTransitJourneys(
       (c, idx, arr) => arr.indexOf(c) === idx && !topCandidates.includes(c)
     );
     for (const essential of mustInclude) {
-      // Replace the lowest-priority tail candidate not holding fastest/cheapest/least-walk status
       for (let i = topCandidates.length - 1; i >= 1; i--) {
         if (!mustInclude.includes(topCandidates[i])) {
           topCandidates[i] = essential;
@@ -1238,41 +1818,36 @@ export async function planTransitJourneys(
     }
   }
 
+  // Enhance ONLY un-routed fallback walk legs (e.g. outer Davao areas outside offline pedestrian graph)
   try {
     for (const candidate of topCandidates) {
-      // Only enhance walking legs that lack authentic multi-point pedestrian coordinates
-      const unenhancedLegs = candidate.legs.filter(l => (l.type === 'walk' || l.type === 'transfer') && l.geometry.length <= 2);
-      if (unenhancedLegs.length > 0) {
+      const hasUnenhancedWalk = candidate.legs.some(
+        l => (l.type === 'walk' || l.type === 'transfer') && l.geometry.length <= 2 && (l.distanceMeters || 0) >= 25
+      );
+      if (hasUnenhancedWalk) {
         candidate.legs = await enhanceJourneyWithRoadWalking(candidate.legs);
-      }
-      const walkingLegs = candidate.legs.filter(l => l.type === 'walk' || l.type === 'transfer');
-      const rideLegs = candidate.legs.filter(l => l.type === 'ride');
-      const totalWalkMeters = walkingLegs.reduce((sum, l) => sum + (l.distanceMeters || 0), 0);
-      const totalWalkMinutes = walkingLegs.length > 0
-        ? walkingLegs.reduce((sum, l) => sum + (l.durationMinutes || 0), 0)
-        : candidate.walkingMinutes;
-      const totalRideMeters = rideLegs.reduce((sum, l) => sum + (l.distanceMeters || 0), 0);
-      const preservedWaitMinutes = candidate.waitMinutes ?? 0;
+        const walkingLegs = candidate.legs.filter(l => l.type === 'walk' || l.type === 'transfer');
+        const rideLegs = candidate.legs.filter(l => l.type === 'ride');
+        const totalWalkMeters = walkingLegs.reduce((sum, l) => sum + (l.distanceMeters || 0), 0);
+        const totalWalkMinutes =
+          walkingLegs.length > 0
+            ? walkingLegs.reduce((sum, l) => sum + (l.durationMinutes || 0), 0)
+            : candidate.walkingMinutes;
+        const totalRideMeters = rideLegs.reduce((sum, l) => sum + (l.distanceMeters || 0), 0);
+        const preservedWaitMinutes = candidate.waitMinutes ?? 0;
 
-      candidate.totalWalkingMeters = totalWalkMeters;
-      candidate.walkingMinutes = totalWalkMinutes;
-      candidate.totalMinutes = totalWalkMinutes + candidate.ridingMinutes + preservedWaitMinutes;
-      candidate.totalDistanceKm = Math.round(((totalRideMeters + totalWalkMeters) / 1000) * 10) / 10;
+        candidate.totalWalkingMeters = totalWalkMeters;
+        candidate.walkingMinutes = totalWalkMinutes;
+        candidate.totalMinutes = totalWalkMinutes + candidate.ridingMinutes + preservedWaitMinutes;
+        candidate.totalDistanceKm = Math.round(((totalRideMeters + totalWalkMeters) / 1000) * 10) / 10;
+      }
     }
   } catch (enhanceErr) {
     console.warn('[davaoTransitRouter] Walking road enhancement skipped:', enhanceErr);
   }
 
-  // Re-sort candidates and recompute badges using final road-snapped totals
-  topCandidates.sort((a, b) => {
-    if (a.transfersCount !== b.transfersCount) {
-      return a.transfersCount - b.transfersCount;
-    }
-    if (a.totalMinutes !== b.totalMinutes) {
-      return a.totalMinutes - b.totalMinutes;
-    }
-    return a.totalWalkingMeters - b.totalWalkingMeters;
-  });
+  // Final sort and badge calculation
+  topCandidates.sort(compareJourneys);
 
   if (topCandidates.length > 0) {
     const minMins = Math.min(...topCandidates.map(c => c.totalMinutes));

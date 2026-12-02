@@ -6,8 +6,8 @@
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { notifyAppUpdateAvailable } from './notificationService';
 
-export const CURRENT_APP_VERSION = "1.14.1.0";
-export const CURRENT_VERSION_CODE = 164;
+export const CURRENT_APP_VERSION = "1.15.0.0";
+export const CURRENT_VERSION_CODE = 165;
 
 export const GOOGLE_PLAY_PACKAGE_NAME = 'com.kurzyrio.skweladabaw.app';
 export const GOOGLE_PLAY_STORE_URL = `https://play.google.com/store/apps/details?id=${GOOGLE_PLAY_PACKAGE_NAME}`;

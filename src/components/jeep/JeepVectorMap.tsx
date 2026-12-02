@@ -237,7 +237,7 @@ export const JeepVectorMap: React.FC<JeepVectorMapProps> = ({
   // Clear existing vector layers and sources
   const clearMapLayers = useCallback(() => {
     const map = mapRef.current;
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !map.getStyle()) return;
 
     markersRef.current.forEach(m => m.remove());
     markersRef.current = [];
@@ -272,7 +272,7 @@ export const JeepVectorMap: React.FC<JeepVectorMapProps> = ({
   // Render Journey or Single Route when data changes
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !mapLoaded || !map.isStyleLoaded()) return;
+    if (!map || !mapLoaded || !map.getStyle()) return;
 
     clearMapLayers();
 
@@ -458,11 +458,11 @@ export const JeepVectorMap: React.FC<JeepVectorMapProps> = ({
         markersRef.current.push(marker);
       }
 
-      // Destination Pin (Flag)
+      // Destination Pin (B)
       if (lastLeg?.toCoords) {
         const el = document.createElement('div');
         el.className = 'w-7 h-7 rounded-full bg-rose-600 border-2 border-white shadow-lg flex items-center justify-center text-white text-xs font-bold';
-        el.innerHTML = '★';
+        el.innerText = 'B';
         const marker = new maplibregl.Marker({ element: el })
           .setLngLat([lastLeg.toCoords[1], lastLeg.toCoords[0]])
           .addTo(map);

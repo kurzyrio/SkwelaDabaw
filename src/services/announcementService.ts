@@ -1,20 +1,26 @@
 /**
  * SkwelaDabaw Announcement Service
- * 
- * Fetches on-launch popup announcements and emergency bulletins from MySQL API.
- * Handles 24-hour snooze persistence and direct Base64 image payload handling.
+ *
+ * Fetches on-launch popup announcements and emergency bulletins from MySQL API
+ * with persistent IndexedDB payload caching, conditional server checks (known_id /
+ * known_hash) to eliminate repeat downloads, and local poster Blob caching via
+ * imageCacheService so announcements render immediately after splash loading.
  */
 
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { DavaoAnnouncement } from '../data/davaoAnnouncements';
+import { db } from '../db';
 import { getFirebaseIdToken } from './cloudSyncService';
+import { imageCacheService } from './imageCacheService';
 import { formatServerDate } from '../utils/dateUtils';
 
 export interface PopupAnnouncement {
   id: number;
+  contentHash?: string;
   title: string;
   content: string;
   imageData?: string | null;
+  cachedImageUrl?: string | null;
   actionText?: string | null;
   actionUrl?: string | null;
   category?: 'general' | 'relief' | 'suspension' | 'urgent' | 'event' | string;
@@ -24,58 +30,227 @@ export interface PopupAnnouncement {
   expiresAt?: string | null;
 }
 
-const ANNOUNCEMENT_ENDPOINTS = [
-  'https://skweladabaw.kurzyrio.site/api/announcements.php?type=popup',
-  'https://skweladabaw.kurzyrio.site/api/proxy.php?action=announcements&type=popup'
-];
+const POPUP_ENDPOINT = 'https://skweladabaw.kurzyrio.site/api/announcements.php?type=popup';
+const POPUP_CACHE_META_KEY = 'cached_popup_announcement_v1';
+const BULLETIN_CACHE_META_KEY = 'cached_bulletin_board_v1';
+
+function isPopupExpired(popup: PopupAnnouncement | null | undefined): boolean {
+  if (!popup || !popup.expiresAt) return false;
+  const normalized = popup.expiresAt.includes('T')
+    ? popup.expiresAt
+    : popup.expiresAt.replace(' ', 'T');
+  const parsed = Date.parse(normalized);
+  return Number.isFinite(parsed) && parsed <= Date.now();
+}
+
+async function readCachedPopup(): Promise<PopupAnnouncement | null> {
+  try {
+    const rec = await db.syncMeta.get(POPUP_CACHE_META_KEY);
+    const val = rec?.value as PopupAnnouncement | undefined;
+    if (!val || typeof val.id !== 'number') return null;
+    if (isPopupExpired(val)) {
+      await db.syncMeta.delete(POPUP_CACHE_META_KEY).catch(() => {});
+      return null;
+    }
+    return val;
+  } catch {
+    return null;
+  }
+}
+
+async function writeCachedPopup(popup: PopupAnnouncement): Promise<void> {
+  try {
+    // Strip transient runtime Blob URL before persisting to IndexedDB
+    const { cachedImageUrl: _transient, ...persistable } = popup;
+    await db.syncMeta.put({
+      key: POPUP_CACHE_META_KEY,
+      value: persistable,
+      updatedAt: new Date().toISOString()
+    });
+  } catch (err) {
+    console.warn('[AnnouncementService] Failed to cache popup:', err);
+  }
+}
+
+async function clearCachedPopup(): Promise<void> {
+  try {
+    await db.syncMeta.delete(POPUP_CACHE_META_KEY);
+  } catch {}
+}
 
 /**
- * Fetch the latest active on-launch popup announcement
+ * Resolves and caches a poster image URL into IndexedDB Blob storage and pre-decodes
+ * the image in memory so AnnouncementPopupModal renders with zero flash.
  */
-export async function fetchActivePopupAnnouncement(): Promise<PopupAnnouncement | null> {
-  const cacheBuster = `&t=${Date.now()}`;
+async function resolveAndPredecodePoster(
+  imageData?: string | null,
+  decodeTimeoutMs = 1200
+): Promise<string | null> {
+  if (!imageData) return null;
 
-  for (const endpoint of ANNOUNCEMENT_ENDPOINTS) {
-    const url = `${endpoint}${cacheBuster}`;
-
-    try {
-      if (Capacitor.isNativePlatform()) {
-        const response = await CapacitorHttp.get({
-          url,
-          headers: {
-            'Accept': 'application/json'
-          },
-          connectTimeout: 8000,
-          readTimeout: 8000
-        });
-
-        if (response.status === 200 && response.data) {
-          const body = typeof response.data === 'string' ? JSON.parse(response.data) : response.data;
-          if (body && body.success && body.hasPopup && body.popup) {
-            return body.popup as PopupAnnouncement;
-          }
-          return null;
-        }
-      } else {
-        const response = await fetch(url, {
-          method: 'GET',
-          cache: 'no-store'
-        });
-
-        if (response.ok) {
-          const body = await response.json();
-          if (body && body.success && body.hasPopup && body.popup) {
-            return body.popup as PopupAnnouncement;
-          }
-          return null;
-        }
-      }
-    } catch (err) {
-      console.warn('Popup announcement check error:', err);
+  let resolvedSrc = imageData;
+  if (imageData.startsWith('http://') || imageData.startsWith('https://')) {
+    const cachedBlobUrl = await imageCacheService.getImageUrl(imageData).catch(() => null);
+    if (cachedBlobUrl) {
+      resolvedSrc = cachedBlobUrl;
     }
   }
 
+  if (typeof Image !== 'undefined' && resolvedSrc) {
+    try {
+      await Promise.race([
+        new Promise<void>((resolve) => {
+          const img = new Image();
+          img.onload = () => {
+            if (typeof img.decode === 'function') {
+              img.decode().then(() => resolve()).catch(() => resolve());
+            } else {
+              resolve();
+            }
+          };
+          img.onerror = () => resolve();
+          img.src = resolvedSrc;
+        }),
+        new Promise<void>((resolve) => setTimeout(resolve, decodeTimeoutMs))
+      ]);
+    } catch {}
+  }
+
+  return resolvedSrc;
+}
+
+async function fetchJsonWithTimeout(url: string, timeoutMs: number): Promise<any | null> {
+  try {
+    if (Capacitor.isNativePlatform()) {
+      const response = await CapacitorHttp.get({
+        url,
+        headers: { Accept: 'application/json' },
+        connectTimeout: timeoutMs,
+        readTimeout: timeoutMs
+      });
+      if (response.status === 200 && response.data) {
+        return typeof response.data === 'string' ? JSON.parse(response.data) : response.data;
+      }
+      return null;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const response = await fetch(url, {
+        method: 'GET',
+        cache: 'no-store',
+        signal: controller.signal
+      });
+      if (response.ok) {
+        return await response.json();
+      }
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Splash-integrated announcement loader with persistent local caching.
+ * Flow:
+ *   1. Reads cached announcement from IndexedDB.
+ *   2. If online, sends lightweight conditional check (known_id + known_hash):
+ *      - notModified: reuses local cache & cached poster Blob (~5ms, 0 image bytes downloaded).
+ *      - new/updated popup: downloads, persists to IndexedDB, caches poster Blob & pre-decodes it.
+ *      - no active popup: clears stale cache and returns null.
+ *   3. If offline or slow network, gracefully serves valid unexpired cached announcement.
+ */
+export async function prepareLaunchAnnouncement(
+  onStageChange?: (stage: 'checking' | 'downloading' | 'cached' | 'done') => void,
+  timeoutMs = 2800
+): Promise<PopupAnnouncement | null> {
+  onStageChange?.('checking');
+  const cached = await readCachedPopup();
+
+  const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+  if (isOffline) {
+    if (cached && !isAnnouncementSnoozed(cached.id)) {
+      onStageChange?.('cached');
+      const resolvedUrl = await resolveAndPredecodePoster(cached.imageData, 800);
+      onStageChange?.('done');
+      return { ...cached, cachedImageUrl: resolvedUrl };
+    }
+    onStageChange?.('done');
+    return null;
+  }
+
+  // Build conditional check URL so unchanged announcements never re-download payloads/images
+  const params: string[] = [`t=${Date.now()}`];
+  if (cached?.id && cached.contentHash) {
+    params.push(`known_id=${encodeURIComponent(String(cached.id))}`);
+    params.push(`known_hash=${encodeURIComponent(cached.contentHash)}`);
+  }
+  const url = `${POPUP_ENDPOINT}&${params.join('&')}`;
+
+  const body = await fetchJsonWithTimeout(url, timeoutMs);
+
+  if (body && body.success) {
+    // 1. Server confirmed cached popup is still latest -> zero download!
+    if (body.notModified && cached) {
+      if (isAnnouncementSnoozed(cached.id)) {
+        onStageChange?.('done');
+        return null;
+      }
+      onStageChange?.('cached');
+      const resolvedUrl = await resolveAndPredecodePoster(cached.imageData, 900);
+      onStageChange?.('done');
+      return { ...cached, cachedImageUrl: resolvedUrl };
+    }
+
+    // 2. Server returned a new or updated popup -> cache payload + poster Blob immediately
+    if (body.hasPopup && body.popup) {
+      const fresh = body.popup as PopupAnnouncement;
+      onStageChange?.('downloading');
+      await writeCachedPopup(fresh);
+
+      if (isAnnouncementSnoozed(fresh.id)) {
+        // Still warm poster cache in background without delaying startup
+        if (fresh.imageData?.startsWith('http')) {
+          imageCacheService.getImageUrl(fresh.imageData).catch(() => {});
+        }
+        onStageChange?.('done');
+        return null;
+      }
+
+      const resolvedUrl = await resolveAndPredecodePoster(fresh.imageData, 1500);
+      onStageChange?.('done');
+      return { ...fresh, cachedImageUrl: resolvedUrl };
+    }
+
+    // 3. Server confirmed no active popup -> clear stale cache
+    if (body.hasPopup === false) {
+      await clearCachedPopup();
+      onStageChange?.('done');
+      return null;
+    }
+  }
+
+  // Network timeout / server unreachable fallback -> serve valid unexpired local cache
+  if (cached && !isAnnouncementSnoozed(cached.id)) {
+    onStageChange?.('cached');
+    const resolvedUrl = await resolveAndPredecodePoster(cached.imageData, 800);
+    onStageChange?.('done');
+    return { ...cached, cachedImageUrl: resolvedUrl };
+  }
+
+  onStageChange?.('done');
   return null;
+}
+
+/**
+ * Legacy helper retained for manual checks — routes through cached prepareLaunchAnnouncement.
+ */
+export async function fetchActivePopupAnnouncement(): Promise<PopupAnnouncement | null> {
+  return prepareLaunchAnnouncement(undefined, 5000);
 }
 
 /**
@@ -99,52 +274,41 @@ export function snoozeAnnouncement(id: number, hours: number = 24): void {
   try {
     const until = Date.now() + hours * 60 * 60 * 1000;
     localStorage.setItem(`skwela_popup_snoozed_${id}`, until.toString());
-  } catch {
-    // ignore
-  }
+  } catch {}
 }
 
 /**
  * Mark announcement dismissed for current session/day
  */
 export function dismissAnnouncement(id: number): void {
-  // Dismiss for 12 hours by default on simple close
   snoozeAnnouncement(id, 12);
 }
 
 /**
- * Fetch all active campus bulletin announcements from MySQL
+ * Reads cached campus bulletin announcements from IndexedDB for instant offline hydration
+ */
+export async function getCachedBulletins(): Promise<DavaoAnnouncement[]> {
+  try {
+    const rec = await db.syncMeta.get(BULLETIN_CACHE_META_KEY);
+    if (rec && Array.isArray(rec.value)) {
+      return rec.value as DavaoAnnouncement[];
+    }
+  } catch {}
+  return [];
+}
+
+/**
+ * Fetch all active campus bulletin announcements from MySQL and persist to local cache
  */
 export async function fetchAllAnnouncements(campusId?: string): Promise<DavaoAnnouncement[]> {
   const url = `https://skweladabaw.kurzyrio.site/api/announcements.php?campus_id=${encodeURIComponent(campusId || 'all')}&limit=50&t=${Date.now()}`;
 
   try {
-    let rows: any[] = [];
-    if (Capacitor.isNativePlatform()) {
-      const response = await CapacitorHttp.get({
-        url,
-        headers: { 'Accept': 'application/json' },
-        connectTimeout: 8000,
-        readTimeout: 8000
-      });
-      if (response.status === 200 && response.data) {
-        const body = typeof response.data === 'string' ? JSON.parse(response.data) : response.data;
-        if (body && body.success && Array.isArray(body.announcements)) {
-          rows = body.announcements;
-        }
-      }
-    } else {
-      const response = await fetch(url, { cache: 'no-store' });
-      if (response.ok) {
-        const body = await response.json();
-        if (body && body.success && Array.isArray(body.announcements)) {
-          rows = body.announcements;
-        }
-      }
-    }
+    const body = await fetchJsonWithTimeout(url, 8000);
+    const rows = body && body.success && Array.isArray(body.announcements) ? body.announcements : [];
 
     if (rows.length > 0) {
-      return rows.map((r): DavaoAnnouncement => {
+      const mapped = rows.map((r: any): DavaoAnnouncement => {
         let urgency: 'high' | 'normal' | 'info' = 'normal';
         if (r.priority === 'emergency' || r.priority === 'urgent') urgency = 'high';
         else if (r.category === 'scholarship') urgency = 'info';
@@ -167,12 +331,29 @@ export async function fetchAllAnnouncements(campusId?: string): Promise<DavaoAnn
           isPinned: Boolean(r.isPopup || r.priority === 'emergency')
         };
       });
+
+      // Persist bulletin feed locally and warm poster blobs in IndexedDB
+      db.syncMeta
+        .put({
+          key: BULLETIN_CACHE_META_KEY,
+          value: mapped,
+          updatedAt: new Date().toISOString()
+        })
+        .catch(() => {});
+
+      mapped.forEach((item: DavaoAnnouncement) => {
+        if (item.imageData && item.imageData.startsWith('http')) {
+          imageCacheService.getImageUrl(item.imageData).catch(() => {});
+        }
+      });
+
+      return mapped;
     }
   } catch (err) {
     console.warn('Failed to fetch announcements from cloud:', err);
   }
 
-  return [];
+  return getCachedBulletins();
 }
 
 /**
@@ -214,7 +395,7 @@ export async function uploadAnnouncementPoster(
         url: apiUrl,
         headers: {
           'Content-Type': 'application/json',
-          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
         },
         data: payload,
         connectTimeout: 10000,
@@ -226,7 +407,7 @@ export async function uploadAnnouncementPoster(
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
         },
         body: JSON.stringify(payload),
       });
@@ -268,7 +449,6 @@ export async function publishAnnouncement(data: {
   actionText?: string;
   actionUrl?: string;
 }): Promise<{ success: boolean; id?: number; error?: string }> {
-  // If imageData is a base64 string, upload it in chunks to avoid server 16KB FastCGI buffer limit
   if (data.imageData && typeof data.imageData === 'string' && data.imageData.startsWith('data:image/')) {
     try {
       const publicUrl = await uploadAnnouncementPoster(data.imageData);
@@ -293,7 +473,7 @@ export async function publishAnnouncement(data: {
         url,
         headers: {
           'Content-Type': 'application/json',
-          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
         },
         data: payload,
         connectTimeout: 15000,
@@ -310,7 +490,7 @@ export async function publishAnnouncement(data: {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
         },
         body: JSON.stringify(payload)
       });

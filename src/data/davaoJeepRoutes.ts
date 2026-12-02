@@ -26,8 +26,8 @@ export const DAVAO_JEEP_ROUTES: DavaoJeepRoute[] = [
       'Agdao Public Market'
     ],
     estimatedTravelTime: '25 - 40 mins',
-    baseFareStudent: 12.00,
-    regularBaseFare: 15.00,
+    baseFareStudent: 11.25,
+    regularBaseFare: 14.00,
     tags: ['Matina Corridor', 'High Frequency', 'Downtown Core', 'AdDU Direct'],
     directionsNotes: 'The primary commuter line connecting South Davao to Downtown. Drops right at AdDU Jacinto, AdDU Matina, UM Matina, and walking distance to UM Bolton & DDC.',
     peakHours: '6:30 AM - 8:30 AM (Inbound Downtown), 4:30 PM - 7:30 PM (Outbound Matina/Bangkal)'
@@ -53,8 +53,8 @@ export const DAVAO_JEEP_ROUTES: DavaoJeepRoute[] = [
       'AdDU Jacinto (Post Office Gate)'
     ],
     estimatedTravelTime: '40 - 55 mins',
-    baseFareStudent: 12.00,
-    regularBaseFare: 15.00,
+    baseFareStudent: 11.25,
+    regularBaseFare: 14.00,
     tags: ['South Davao', 'Toril Direct', 'Express Commute'],
     directionsNotes: 'Major transit for Toril & Puan students heading straight to downtown colleges without needing multiple transfers.',
     peakHours: '6:00 AM - 8:00 AM, 5:00 PM - 8:00 PM'
@@ -78,8 +78,8 @@ export const DAVAO_JEEP_ROUTES: DavaoJeepRoute[] = [
       'Roxas Ave (Ateneo Gate)'
     ],
     estimatedTravelTime: '35 - 50 mins',
-    baseFareStudent: 12.00,
-    regularBaseFare: 15.00,
+    baseFareStudent: 11.25,
+    regularBaseFare: 14.00,
     tags: ['UPMin Gateway', 'Tugbok-Mintal', 'Southwest Line'],
     directionsNotes: 'Serves UP Mindanao students, Mintal residents, and western Davao college commuters.',
     peakHours: '6:30 AM - 8:30 AM, 4:30 PM - 7:00 PM'
@@ -105,8 +105,8 @@ export const DAVAO_JEEP_ROUTES: DavaoJeepRoute[] = [
       'City Hall of Davao'
     ],
     estimatedTravelTime: '20 - 35 mins',
-    baseFareStudent: 12.00,
-    regularBaseFare: 15.00,
+    baseFareStudent: 11.25,
+    regularBaseFare: 14.00,
     tags: ['UM Direct', 'DDC Direct', 'Matina Coastal'],
     directionsNotes: 'Direct drop-off at UM Matina Gate and Davao Doctors College (DDC). Fastest route for Matina residential areas.',
     peakHours: '7:00 AM - 9:00 AM, 4:30 PM - 6:30 PM'
@@ -130,8 +130,8 @@ export const DAVAO_JEEP_ROUTES: DavaoJeepRoute[] = [
       'San Pedro Cathedral (City Hall)'
     ],
     estimatedTravelTime: '20 - 30 mins',
-    baseFareStudent: 12.00,
-    regularBaseFare: 15.00,
+    baseFareStudent: 11.25,
+    regularBaseFare: 14.00,
     tags: ['USEP Direct', 'SPC Direct', 'Downtown Loop'],
     directionsNotes: 'The definitive route for USEP Obrero and San Pedro College (SPC) students. Connects directly to G-Mall and downtown.',
     peakHours: '7:00 AM - 9:00 AM, 5:00 PM - 7:30 PM'
@@ -155,8 +155,8 @@ export const DAVAO_JEEP_ROUTES: DavaoJeepRoute[] = [
       'AdDU Jacinto (Finster Gate)'
     ],
     estimatedTravelTime: '25 - 40 mins',
-    baseFareStudent: 12.00,
-    regularBaseFare: 15.00,
+    baseFareStudent: 11.25,
+    regularBaseFare: 14.00,
     tags: ['North Davao', 'Bajada Commercial', 'Hospital Corridor'],
     directionsNotes: 'Main north artery serving Buhangin, Cabantian, and Mandug students commuting through the Bajada commercial corridor.',
     peakHours: '6:30 AM - 8:30 AM (Buhangin traffic), 5:00 PM - 7:30 PM'
@@ -180,8 +180,8 @@ export const DAVAO_JEEP_ROUTES: DavaoJeepRoute[] = [
       'Quezon Boulevard'
     ],
     estimatedTravelTime: '20 - 30 mins',
-    baseFareStudent: 12.00,
-    regularBaseFare: 15.00,
+    baseFareStudent: 11.25,
+    regularBaseFare: 14.00,
     tags: ['Agdao', 'Chinatown', 'Holy Cross Direct'],
     directionsNotes: 'Direct route for Holy Cross of Davao College (HCDC) and UM Bolton students coming from Agdao & East Davao.',
     peakHours: '6:30 AM - 8:00 AM, 4:30 PM - 6:30 PM'
@@ -204,8 +204,8 @@ export const DAVAO_JEEP_ROUTES: DavaoJeepRoute[] = [
       'UM Bolton Campus'
     ],
     estimatedTravelTime: '30 - 45 mins',
-    baseFareStudent: 12.00,
-    regularBaseFare: 15.00,
+    baseFareStudent: 11.25,
+    regularBaseFare: 14.00,
     tags: ['Coastal North', 'Samal Gateway', 'Sasa Line'],
     directionsNotes: 'Essential for students crossing from Island Garden City of Samal via Sasa barge, and commuters along R. Castillo.',
     peakHours: '6:00 AM - 8:00 AM, 5:00 PM - 7:00 PM'
@@ -227,8 +227,8 @@ export const DAVAO_JEEP_ROUTES: DavaoJeepRoute[] = [
       'Roxas Night Market'
     ],
     estimatedTravelTime: '50 - 75 mins',
-    baseFareStudent: 12.00,
-    regularBaseFare: 15.00,
+    baseFareStudent: 11.25,
+    regularBaseFare: 14.00,
     tags: ['Calinan Express', 'Far South-West', 'High Capacity'],
     directionsNotes: 'Long-distance trunk line connecting Calinan agricultural and residential districts directly to downtown university belt.',
     peakHours: '5:30 AM - 7:30 AM, 4:30 PM - 7:30 PM'
@@ -252,8 +252,8 @@ export const DAVAO_JEEP_ROUTES: DavaoJeepRoute[] = [
       'AdDU Jacinto Finster Gate'
     ],
     estimatedTravelTime: '45 - 60 mins',
-    baseFareStudent: 12.00,
-    regularBaseFare: 15.00,
+    baseFareStudent: 11.25,
+    regularBaseFare: 14.00,
     tags: ['Far North', 'Panacan-Lanang', 'Trunk Line'],
     directionsNotes: 'Heavy north trunk route serving Tibungco, Panacan, and Lanang students travelling down JP Laurel Ave.',
     peakHours: '6:00 AM - 8:00 AM, 5:00 PM - 7:30 PM'
@@ -275,8 +275,8 @@ export const DAVAO_JEEP_ROUTES: DavaoJeepRoute[] = [
       'San Pedro Cathedral (City Hall)'
     ],
     estimatedTravelTime: '15 - 25 mins',
-    baseFareStudent: 12.00,
-    regularBaseFare: 15.00,
+    baseFareStudent: 11.25,
+    regularBaseFare: 14.00,
     tags: ['Ecoland', 'DCOTT Terminal', 'SJPCD Direct', 'SM Ecoland'],
     directionsNotes: 'Direct connection for provincial bus arrivals at DCOTT, SJPCD students, and commuters around Quimpo Boulevard.',
     peakHours: '7:00 AM - 8:30 AM, 5:00 PM - 7:00 PM'

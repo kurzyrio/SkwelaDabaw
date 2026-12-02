@@ -18,7 +18,7 @@ import { AnnouncementPopupModal } from './components/announcements/AnnouncementP
 import { openGooglePlayStore } from './services/updateService';
 import { checkPlayFlexibleUpdate } from './services/playInAppUpdateService';
 import { PlayUpdateRestartBanner } from './components/common/PlayUpdateRestartBanner';
-import { PopupAnnouncement, fetchActivePopupAnnouncement, isAnnouncementSnoozed } from './services/announcementService';
+import { PopupAnnouncement, isAnnouncementSnoozed } from './services/announcementService';
 import { fetchDavaoWeather } from './services/weatherService';
 import { db, initializeDatabaseWithSeedData } from './db';
 import { syncScheduleToWidgets, syncTasksToWidgets, syncRoutinesToWidgets, isBatteryExemptionActive, WidgetBridge } from './services/widgetService';
@@ -840,9 +840,35 @@ export function App() {
       }
     };
 
+    const dispatchImportedMapLink = (rawText: string) => {
+      const cleaned = rawText.trim();
+      if (!cleaned) return;
+      try {
+        sessionStorage.setItem('skweladabaw_pending_map_link', cleaned);
+        sessionStorage.setItem('skweladabaw_pending_jeep_subtab', 'map');
+      } catch {}
+      navigateToTab('jeep');
+      setTimeout(() => {
+        window.dispatchEvent(new CustomEvent('skweladabaw_jeep_subtab', { detail: 'map' }));
+        window.dispatchEvent(new CustomEvent('skweladabaw_import_map_link', { detail: { text: cleaned } }));
+      }, 140);
+    };
+
     const handleUrl = (urlStr: string) => {
       if (!urlStr) return;
       const lower = urlStr.toLowerCase();
+
+      // Google Maps / geo: URI link shared or opened directly into SkwelaDabaw
+      if (
+        lower.startsWith('geo:') ||
+        lower.includes('maps.app.goo.gl') ||
+        lower.includes('goo.gl/maps') ||
+        lower.includes('google.com/maps') ||
+        lower.includes('maps.google.')
+      ) {
+        dispatchImportedMapLink(urlStr);
+        return;
+      }
 
       // Deep link / App Link handler for theme.kurzyrio.dev community themes
       const extractedThemeId = extractThemeIdFromUrl(urlStr);
@@ -888,7 +914,9 @@ export function App() {
 
       WidgetBridge.getLaunchTarget().then((res) => {
         if (!isDisposed && res) {
-          if (res.url) {
+          if (res.action === 'import_map_link' && res.url) {
+            dispatchImportedMapLink(res.url);
+          } else if (res.url) {
             handleUrl(res.url);
           } else if (res.tab || res.action) {
             processLaunch(res.tab, res.action);
@@ -899,7 +927,9 @@ export function App() {
       try {
         Promise.resolve(
           (WidgetBridge as any).addListener('launchTarget', (data: { tab?: string; action?: string; url?: string }) => {
-            if (data?.url) {
+            if (data?.action === 'import_map_link' && data?.url) {
+              dispatchImportedMapLink(data.url);
+            } else if (data?.url) {
               handleUrl(data.url);
             } else if (data && (data.tab || data.action)) {
               processLaunch(data.tab, data.action);
@@ -1014,21 +1044,11 @@ export function App() {
       }).catch((e) => console.warn('LocalNotifications listener error:', e));
     }
 
-    const updateTimer = setTimeout(async () => {
+    const updateTimer = setTimeout(() => {
       if (isUnmounted) return;
-      try {
-        // Fetch on-launch active announcement popup (community relief drives, class advisories)
-        const announcement = await fetchActivePopupAnnouncement();
-        if (!isUnmounted && announcement && !isAnnouncementSnoozed(announcement.id)) {
-          setActiveAnnouncement(announcement);
-        }
-
-        // Prime real-time Davao weather cache & evaluate alert thresholds
-        fetchDavaoWeather().catch(() => {});
-      } catch (e) {
-        console.warn('Silent startup checks error:', e);
-      }
-    }, 2000);
+      // Prime real-time Davao weather cache & evaluate alert thresholds (announcements are already preloaded in BayaniSplashScreen)
+      fetchDavaoWeather().catch(() => {});
+    }, 1500);
 
     return () => {
       isUnmounted = true;
@@ -1109,7 +1129,12 @@ export function App() {
     if (showSplashScreen) {
       return (
         <BayaniSplashScreen 
-          onFinish={() => setShowSplashScreen(false)} 
+          onFinish={(readyAnnouncement) => {
+            if (readyAnnouncement && !isAnnouncementSnoozed(readyAnnouncement.id)) {
+              setActiveAnnouncement(readyAnnouncement);
+            }
+            setShowSplashScreen(false);
+          }} 
           durationMs={2000} 
         />
       );
@@ -1518,8 +1543,8 @@ export function App() {
         }}
       />
 
-      {/* On-Launch MySQL Announcement Popup Modal */}
-      {activeAnnouncement && (
+      {/* On-Launch MySQL Announcement Popup Modal (preloaded during splash so it appears immediately) */}
+      {activeAnnouncement && !showSplashScreen && !isOnboardingOpen && !(appConfig?.maintenance?.enabled && !isMaintenanceBypassed) && (
         <AnnouncementPopupModal
           announcement={activeAnnouncement}
           onClose={() => setActiveAnnouncement(null)}

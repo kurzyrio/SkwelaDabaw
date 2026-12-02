@@ -1,6 +1,7 @@
 package com.kurzyrio.skweladabaw;
 
 import android.Manifest;
+import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
@@ -10,6 +11,9 @@ import android.view.View;
 import android.webkit.GeolocationPermissions;
 import android.webkit.PermissionRequest;
 import android.webkit.WebSettings;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.IntentSenderRequest;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
@@ -18,16 +22,54 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebChromeClient;
+import com.google.android.gms.common.api.ResolvableApiException;
 
 public class MainActivity extends BridgeActivity {
+    public interface LocationResolutionCallback {
+        void onResult(boolean enabled);
+    }
+
     private PermissionRequest pendingPermissionRequest;
     private static final int CAMERA_PERMISSION_REQUEST_CODE = 1002;
     private static final int LOCATION_PERMISSION_REQUEST_CODE = 1003;
     private String pendingGeoOrigin = null;
     private GeolocationPermissions.Callback pendingGeoCallback = null;
+    private LocationResolutionCallback pendingLocationResolutionCallback = null;
     public static volatile String lastLaunchTab = null;
     public static volatile String lastLaunchAction = null;
     public static volatile String lastLaunchUrl = null;
+
+    private final ActivityResultLauncher<IntentSenderRequest> locationResolutionLauncher =
+        registerForActivityResult(
+            new ActivityResultContracts.StartIntentSenderForResult(),
+            result -> {
+                LocationResolutionCallback cb = pendingLocationResolutionCallback;
+                pendingLocationResolutionCallback = null;
+                if (cb != null) {
+                    cb.onResult(result != null && result.getResultCode() == Activity.RESULT_OK);
+                }
+            }
+        );
+
+    public void launchLocationResolution(ResolvableApiException resolvable, LocationResolutionCallback callback) {
+        runOnUiThread(() -> {
+            try {
+                if (pendingLocationResolutionCallback != null) {
+                    LocationResolutionCallback old = pendingLocationResolutionCallback;
+                    pendingLocationResolutionCallback = null;
+                    old.onResult(false);
+                }
+                pendingLocationResolutionCallback = callback;
+                IntentSenderRequest request = new IntentSenderRequest.Builder(resolvable.getResolution()).build();
+                locationResolutionLauncher.launch(request);
+            } catch (Exception e) {
+                pendingLocationResolutionCallback = null;
+                if (callback != null) {
+                    callback.onResult(false);
+                }
+            }
+        });
+    }
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -259,12 +301,41 @@ public class MainActivity extends BridgeActivity {
 
     private void handleLaunchIntent(Intent intent) {
         if (intent == null) return;
+
+        // 1. Handle Android Share Sheet (e.g., Google Maps -> Share -> SkwelaDabaw)
+        String intentAction = intent.getAction();
+        if (Intent.ACTION_SEND.equals(intentAction) && "text/plain".equals(intent.getType())) {
+            String sharedText = intent.getStringExtra(Intent.EXTRA_TEXT);
+            String sharedSubject = intent.getStringExtra(Intent.EXTRA_SUBJECT);
+            if (sharedText != null && !sharedText.trim().isEmpty()) {
+                String payload = sharedText.trim();
+                if (sharedSubject != null && !sharedSubject.trim().isEmpty() && !payload.contains(sharedSubject.trim())) {
+                    payload = sharedSubject.trim() + "\n" + payload;
+                }
+                lastLaunchTab = "jeep";
+                lastLaunchAction = "import_map_link";
+                lastLaunchUrl = payload;
+                WidgetBridgePlugin.notifyLaunchTarget("jeep", "import_map_link", payload);
+                return;
+            }
+        }
+
         String tab = intent.getStringExtra("target_tab");
         String action = intent.getStringExtra("target_action");
         String fullUrl = null;
         Uri data = intent.getData();
         if (data != null) {
             fullUrl = data.toString();
+
+            // 2. Handle geo: URI scheme (e.g., geo:7.0715,125.6128?q=Ateneo)
+            if ("geo".equalsIgnoreCase(data.getScheme())) {
+                lastLaunchTab = "jeep";
+                lastLaunchAction = "import_map_link";
+                lastLaunchUrl = fullUrl;
+                WidgetBridgePlugin.notifyLaunchTarget("jeep", "import_map_link", fullUrl);
+                return;
+            }
+
             if (tab == null) {
                 tab = data.getHost();
                 if (tab == null || tab.isEmpty()) {

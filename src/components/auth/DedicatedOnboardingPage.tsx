@@ -31,6 +31,7 @@ import { IconBrandGoogle } from '@tabler/icons-react';
 import { db } from '../../db';
 import { EagleBuddy } from '../common/EagleBuddy';
 import { CachedAvatar } from '../common/CachedAvatar';
+import { acquireCurrentLocation } from '../../services/locationService';
 import { DAVAO_CAMPUSES } from '../../data/davaoCampuses';
 import { 
   StudentAuthSession, 
@@ -1111,32 +1112,30 @@ export const DedicatedOnboardingPage: React.FC<DedicatedOnboardingPageProps> = (
     }, 800);
   };
 
-  // STEP 8: Request GPS (Non-blocking background location grab)
-  const handleFinishWithGps = () => {
+  // STEP 8: Request GPS using unified native/web location bridge before finishing onboarding
+  const handleFinishWithGps = async () => {
     if (isFinishing) return;
     setIsFinishing(true);
 
-    if (navigator.geolocation) {
-      try {
-        navigator.geolocation.getCurrentPosition(
-          (pos) => {
-            try {
-              localStorage.setItem('skweladabaw_last_known_lat', String(pos.coords.latitude));
-              localStorage.setItem('skweladabaw_last_known_lng', String(pos.coords.longitude));
-            } catch {}
-          },
-          () => {},
-          { timeout: 1500, maximumAge: 60000 }
-        );
-      } catch {}
-    }
+    try {
+      const res = await Promise.race([
+        acquireCurrentLocation({ promptToEnableGps: true, timeoutMs: 3500 }),
+        new Promise<{ status: 'timeout' }>((r) => setTimeout(() => r({ status: 'timeout' }), 4500))
+      ]);
+      if (res.status === 'ok' && 'lat' in res && res.lat !== undefined && res.lng !== undefined) {
+        try {
+          localStorage.setItem('skweladabaw_last_known_lat', String(res.lat));
+          localStorage.setItem('skweladabaw_last_known_lng', String(res.lng));
+        } catch {}
+      }
+    } catch {}
 
-    handleFinishOnboarding();
+    handleFinishOnboarding(true);
   };
 
   // FINISH ONBOARDING (Instant Zero-Lag Transition)
-  const handleFinishOnboarding = () => {
-    if (isFinishing) return;
+  const handleFinishOnboarding = (bypassGuard: boolean = false) => {
+    if (bypassGuard !== true && isFinishing) return;
     setIsFinishing(true);
 
     try {
@@ -2249,7 +2248,7 @@ export const DedicatedOnboardingPage: React.FC<DedicatedOnboardingPageProps> = (
 
               <button
                 type="button"
-                onClick={handleFinishOnboarding}
+                onClick={() => handleFinishOnboarding(false)}
                 disabled={isFinishing}
                 className="w-full py-3 rounded-full bg-[var(--nested-bg)] border border-[var(--nested-border)] text-[var(--text-primary)] font-semibold text-xs flex items-center justify-center gap-2 pressable disabled:opacity-50 disabled:cursor-not-allowed"
               >

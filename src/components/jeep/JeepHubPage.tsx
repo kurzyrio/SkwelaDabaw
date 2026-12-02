@@ -87,10 +87,10 @@ export const JeepHubPage: React.FC<JeepHubPageProps> = ({
       items: [
         {
           id: 'fare',
-          title: 'LTFRB Student Fare Matrix',
-          desc: 'Official ₱11.00 base student fare calculator, distance matrix, and discounts.',
+          title: 'Jeepney Fare Calculator',
+          desc: 'Traditional (₱14) & Modern (₱17) base fares with 20% daily student discount.',
           icon: Receipt,
-          badge: 'LTFRB Matrix',
+          badge: 'Fare Guide',
           onClick: onOpenFare
         },
         {

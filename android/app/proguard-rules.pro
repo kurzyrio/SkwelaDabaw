@@ -43,10 +43,12 @@
     public *;
 }
 
-# Keep Google Credential Manager & Play Services Identity
+# Keep Google Credential Manager & Play Services Identity / Location
 -keep class androidx.credentials.** { *; }
 -keep class com.google.android.libraries.identity.googleid.** { *; }
 -keep class com.google.android.gms.auth.api.signin.** { *; }
+-keep class com.google.android.gms.location.** { *; }
+-dontwarn com.google.android.gms.location.**
 
 # Keep Firebase Auth & Analytics
 -keep class com.google.firebase.** { *; }

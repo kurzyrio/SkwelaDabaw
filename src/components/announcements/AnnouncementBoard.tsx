@@ -22,7 +22,8 @@ import { DAVAO_CAMPUSES } from '../../data/davaoCampuses';
 import { StudentAuthSession } from '../../services/authService';
 import { PageIntroGuide } from '../common/PageIntroGuide';
 import { shareContent } from '../../services/shareService';
-import { fetchAllAnnouncements } from '../../services/announcementService';
+import { fetchAllAnnouncements, getCachedBulletins } from '../../services/announcementService';
+import { imageCacheService } from '../../services/imageCacheService';
 import { queueCloudSync } from '../../services/cloudSyncService';
 import { readScopedJson, writeScopedJson, recordBookmarkDeletion } from '../../services/userScope';
 import { useBackHandler, BackPriority } from '../../hooks/useBackHandler';
@@ -49,6 +50,7 @@ export const AnnouncementBoard: React.FC<AnnouncementBoardProps> = ({
   });
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [viewingImage, setViewingImage] = useState<string | null>(null);
+  const [resolvedPosters, setResolvedPosters] = useState<Record<string, string>>({});
   const [isSyncingCloud, setIsSyncingCloud] = useState<boolean>(true);
 
   useBackHandler(
@@ -68,22 +70,40 @@ export const AnnouncementBoard: React.FC<AnnouncementBoardProps> = ({
     setBookmarkedIds(Array.isArray(saved) ? saved : []);
   }, [userSession?.uid]);
 
-  // Sync cloud bulletins on mount
+  // Hydrate cached bulletins immediately, then refresh cloud bulletins in background
   useEffect(() => {
     let isMounted = true;
+    const mergeBulletins = (items: DavaoAnnouncement[]) => {
+      if (!isMounted || items.length === 0) return;
+      setAnnouncements((prev) => {
+        const map = new Map<string, DavaoAnnouncement>();
+        items.forEach((item) => map.set(item.id, item));
+        prev.forEach((item) => {
+          if (!map.has(item.id)) map.set(item.id, item);
+        });
+        return Array.from(map.values());
+      });
+      items.forEach((item) => {
+        if (item.imageData && item.imageData.startsWith('http')) {
+          const syncHit = imageCacheService.getSync(item.imageData);
+          if (syncHit) {
+            setResolvedPosters((prev) => (prev[item.imageData!] === syncHit ? prev : { ...prev, [item.imageData!]: syncHit }));
+          } else {
+            imageCacheService.getImageUrl(item.imageData).then((blobUrl) => {
+              if (isMounted && blobUrl) {
+                setResolvedPosters((prev) => ({ ...prev, [item.imageData!]: blobUrl }));
+              }
+            }).catch(() => {});
+          }
+        }
+      });
+    };
+
+    getCachedBulletins().then(mergeBulletins).catch(() => {});
+
     setIsSyncingCloud(true);
     fetchAllAnnouncements(userSession?.campusId)
-      .then((cloudItems) => {
-        if (!isMounted || cloudItems.length === 0) return;
-        setAnnouncements((prev) => {
-          const map = new Map<string, DavaoAnnouncement>();
-          cloudItems.forEach((item) => map.set(item.id, item));
-          prev.forEach((item) => {
-            if (!map.has(item.id)) map.set(item.id, item);
-          });
-          return Array.from(map.values());
-        });
-      })
+      .then(mergeBulletins)
       .finally(() => {
         if (isMounted) setIsSyncingCloud(false);
       });
@@ -311,23 +331,26 @@ export const AnnouncementBoard: React.FC<AnnouncementBoardProps> = ({
                   </p>
                 </div>
 
-                {/* Poster Image if present — screen-adaptive natural fit with zero void/blank bars */}
-                {ann.imageData && (
-                  <div
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setViewingImage(ann.imageData || null);
-                    }}
-                    className="mx-auto w-fit max-w-full rounded-2xl overflow-hidden border border-[var(--nested-border)] cursor-pointer pressable"
-                  >
-                    <img
-                      src={ann.imageData}
-                      alt={ann.title}
-                      className="block max-w-full max-h-[60vh] w-auto h-auto select-none"
-                      loading="lazy"
-                    />
-                  </div>
-                )}
+                {/* Poster Image if present — screen-adaptive natural fit with cached Blob URLs */}
+                {ann.imageData && (() => {
+                  const posterSrc = resolvedPosters[ann.imageData] || imageCacheService.getSync(ann.imageData) || ann.imageData;
+                  return (
+                    <div
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setViewingImage(posterSrc);
+                      }}
+                      className="mx-auto w-fit max-w-full rounded-2xl overflow-hidden border border-[var(--nested-border)] cursor-pointer pressable"
+                    >
+                      <img
+                        src={posterSrc}
+                        alt={ann.title}
+                        className="block max-w-full max-h-[60vh] w-auto h-auto select-none"
+                        loading="lazy"
+                      />
+                    </div>
+                  );
+                })()}
 
                 {/* Tags */}
                 <div className="flex items-center gap-1.5 flex-wrap">

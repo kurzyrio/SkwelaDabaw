@@ -50,6 +50,21 @@
                 <data android:scheme="skwela" />
             </intent-filter>
 
+            <!-- Android Share Sheet: Google Maps -> Share -> SkwelaDabaw -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+
+            <!-- Direct geo: URI intent support (open map pins in SkwelaDabaw) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="geo" />
+            </intent-filter>
+
         </activity>
 
         <provider

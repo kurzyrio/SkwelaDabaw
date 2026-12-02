@@ -286,7 +286,12 @@ export async function enhanceJourneyWithRoadWalking<T extends {
 }>(legs: T[]): Promise<T[]> {
   const enhancedLegs = await Promise.all(
     legs.map(async (leg) => {
-      if (leg.type === 'walk' || leg.type === 'transfer') {
+      // Preserve already street-routed & corridor-trimmed multi-point walking legs
+      if (
+        (leg.type === 'walk' || leg.type === 'transfer') &&
+        (!leg.geometry || leg.geometry.length <= 2) &&
+        (leg.distanceMeters ?? 999) >= 20
+      ) {
         const fromPoint: LatLngPoint = { lat: leg.fromCoords[0], lng: leg.fromCoords[1] };
         const toPoint: LatLngPoint = { lat: leg.toCoords[0], lng: leg.toCoords[1] };
         const route = await getWalkingRoute(fromPoint, toPoint, 2500);

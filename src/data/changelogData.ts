@@ -17,10 +17,61 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_DATA: ChangelogRelease[] = [
   {
+    version: '1.15.0.0',
+    releaseDate: 'December 3, 2026',
+    title: 'Unified Jeep Routing, Google Maps Import, Native GPS & Updated Davao Fares',
+    isLatest: true,
+    tagline: 'Unifies Single- and Double-Ride jeep routing with automatic map lines, adds Google Maps link sharing and Davao online search, upgrades Davao fares with a minimalist calculator, and overhauls GPS and cached announcements.',
+    highlights: [
+      'Unified Single-Ride and Double-Ride routing places pickups right where your walking path meets the jeepney corridor',
+      'Scanned route lines and transfer pins now appear automatically on the map without switching options',
+      'Share places directly from Google Maps, paste map links or coordinates, or search any Davao landmark online',
+      'Minimalist Fare Calculator with updated Davao City Traditional (₱14 / ₱11.25) and Modern (₱17 / ₱13.50) fares',
+      'Native 1-tap Open Location dialog, instant cached announcements on app load, and more reliable cloud task sync'
+    ],
+    items: [
+      {
+        type: 'feature',
+        title: 'Unified Single- & Double-Ride Jeep Routing',
+        description: 'Both direct and transfer trips now share one pedestrian-aware engine that places pickup points where your walking path first reaches the jeepney road instead of near Point A.'
+      },
+      {
+        type: 'fix',
+        title: 'Automatic Map Route Drawing & Transfer Pins',
+        description: 'Scanned routes now draw immediately on the map without tapping another option first, with a dedicated transfer pin for two-ride trips.'
+      },
+      {
+        type: 'feature',
+        title: 'Google Maps Share, Link Import & Online Place Search',
+        description: 'Share pins directly from Google Maps into SkwelaDabaw, paste map links or Directions URLs in Search, or look up Davao places online.'
+      },
+      {
+        type: 'ui',
+        title: 'Minimalist Davao City Jeepney Fare Calculator',
+        description: 'Redesigned with a cleaner layout and updated rates: Traditional ₱14.00 regular / ₱11.25 discounted (₱11.20 exact) and Modern ₱17.00 regular / ₱13.50 discounted (₱13.60 exact).'
+      },
+      {
+        type: 'fix',
+        title: 'Native GPS & 1-Tap Open Location Prompt',
+        description: 'Fixed unresponsive GPS buttons and location prompts with a native 1-tap Android location accuracy dialog, automatic retry after enabling GPS, and cleaner recenter vs. origin controls.'
+      },
+      {
+        type: 'improvement',
+        title: 'Cached Announcements on Startup',
+        description: 'Announcements and posters are now cached locally and checked during the loading screen so active updates appear immediately without re-downloading images.'
+      },
+      {
+        type: 'fix',
+        title: 'More Reliable Cloud Task Sync',
+        description: 'Strengthened task sync authentication with automatic token refresh so saved academic tasks stay reliably synced across mobile networks and VPNs.'
+      }
+    ]
+  },
+  {
     version: '1.14.1.0',
     releaseDate: 'December 2, 2026',
     title: 'Schedule Conflict Prompts, App Tutorials Page & Reliability Fixes',
-    isLatest: true,
+    isLatest: false,
     tagline: 'Adds timetable duplicate/conflict checks, a dedicated App Tutorials page, clearer Task Mark Done controls, Google Play Flexible In-App Updates, and key Android fixes.',
     highlights: [
       'Google Play Flexible In-App Updates download seamlessly in the background with a clean restart banner',

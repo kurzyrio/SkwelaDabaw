@@ -22,6 +22,8 @@ import {
 } from '../../data/davaoEmergencyLocations';
 import { EmergencyContact, DavaoSector } from '../../types';
 import { haversineDistance } from '../../utils/davaoTransitRouter';
+import { acquireCurrentLocation } from '../../services/locationService';
+import { LocationPromptModal, LocationPromptState } from '../common/LocationPromptModal';
 import { PageIntroGuide } from '../common/PageIntroGuide';
 import { useScreenCoachMarks } from '../../contexts/CoachMarkContext';
 
@@ -123,6 +125,7 @@ export const EmergencyDirectory: React.FC = () => {
   const [geoLoading, setGeoLoading] = useState<boolean>(false);
   const [isFallbackLocation, setIsFallbackLocation] = useState<boolean>(false);
   const [distressCopied, setDistressCopied] = useState<boolean>(false);
+  const [locationPrompt, setLocationPrompt] = useState<LocationPromptState | null>(null);
 
   // Safe Walk Timer state
   const [walkTimerSeconds, setWalkTimerSeconds] = useState<number>(0);
@@ -141,30 +144,24 @@ export const EmergencyDirectory: React.FC = () => {
     return () => clearInterval(interval);
   }, [isTimerRunning, walkTimerSeconds]);
 
-  const handleFetchDistressLocation = () => {
+  const handleFetchDistressLocation = async () => {
+    if (geoLoading) return;
     setGeoLoading(true);
-    if ('geolocation' in navigator) {
-      navigator.geolocation.getCurrentPosition(
-        (position) => {
-          const coords = {
-            lat: position.coords.latitude,
-            lng: position.coords.longitude
-          };
-          setGeoCoords(coords);
-          setIsFallbackLocation(false);
-          setGeoLoading(false);
-        },
-        (error) => {
-          console.warn('Geolocation fallback:', error);
-          setGeoCoords({ lat: 7.0707, lng: 125.6087 });
-          setIsFallbackLocation(true);
-          setGeoLoading(false);
-        },
-        { enableHighAccuracy: true, timeout: 8000 }
-      );
-    } else {
-      setGeoCoords({ lat: 7.0707, lng: 125.6087 });
-      setIsFallbackLocation(true);
+    try {
+      const res = await acquireCurrentLocation({ promptToEnableGps: true, timeoutMs: 7000 });
+      if (res.status === 'ok' && res.lat !== undefined && res.lng !== undefined) {
+        setGeoCoords({ lat: res.lat, lng: res.lng });
+        setIsFallbackLocation(false);
+      } else {
+        setGeoCoords({ lat: 7.0707, lng: 125.6087 });
+        setIsFallbackLocation(true);
+        setLocationPrompt({
+          isOpen: true,
+          status: res.status === 'ok' ? 'timeout' : res.status,
+          message: res.message
+        });
+      }
+    } finally {
       setGeoLoading(false);
     }
   };
@@ -802,6 +799,14 @@ export const EmergencyDirectory: React.FC = () => {
           )}
         </div>
       )}
+
+      <LocationPromptModal
+        state={locationPrompt}
+        onClose={() => setLocationPrompt(null)}
+        onRetry={() => {
+          void handleFetchDistressLocation();
+        }}
+      />
     </div>
   );
 };

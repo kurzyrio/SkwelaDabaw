@@ -385,8 +385,9 @@ export async function flushPendingSync(): Promise<void> {
       return;
     }
 
-    const token = await getFirebaseIdToken();
-    if (!token) {
+    const rawToken = await getFirebaseIdToken();
+    const cleanToken = rawToken?.trim();
+    if (!cleanToken) {
       return;
     }
 
@@ -433,42 +434,54 @@ export async function flushPendingSync(): Promise<void> {
       deleted_uuids: Array.from(deletedEntriesMap.values())
     };
 
-    let responseData: any = null;
-
-    if (Capacitor.isNativePlatform()) {
-      const res = await CapacitorHttp.post({
-        url: TASKS_SYNC_API_URL,
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        data: payload,
-        connectTimeout: 8000,
-        readTimeout: 8000
-      });
-      if (res.status >= 200 && res.status < 300) {
-        responseData = typeof res.data === 'string' ? JSON.parse(res.data) : res.data;
+    const sendTaskPush = async (authToken: string): Promise<{ status: number; data: any }> => {
+      const requestUrl = `${TASKS_SYNC_API_URL}?token=${encodeURIComponent(authToken)}`;
+      if (Capacitor.isNativePlatform()) {
+        const res = await CapacitorHttp.post({
+          url: requestUrl,
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${authToken}`
+          },
+          data: payload,
+          connectTimeout: 8000,
+          readTimeout: 8000
+        });
+        const parsed =
+          res.status >= 200 && res.status < 300
+            ? (typeof res.data === 'string' ? JSON.parse(res.data) : res.data)
+            : null;
+        return { status: res.status, data: parsed };
       }
-    } else {
+
       const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
       const timer = controller ? setTimeout(() => controller.abort(), 10000) : null;
       try {
-        const res = await fetch(TASKS_SYNC_API_URL, {
+        const res = await fetch(requestUrl, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
+            'Authorization': `Bearer ${authToken}`
           },
           body: JSON.stringify(payload),
           signal: controller?.signal
         });
-        if (res.ok) {
-          responseData = await res.json();
-        }
+        const parsed = res.ok ? await res.json() : null;
+        return { status: res.status, data: parsed };
       } finally {
         if (timer) clearTimeout(timer);
       }
+    };
+
+    let pushResult = await sendTaskPush(cleanToken);
+    if (pushResult.status === 401) {
+      const refreshedToken = (await getFirebaseIdToken(true))?.trim();
+      if (refreshedToken) {
+        pushResult = await sendTaskPush(refreshedToken);
+      }
     }
+
+    const responseData: any = pushResult.data;
 
     if (responseData && responseData.success) {
       updateServerClockOffset(responseData.serverNow);
@@ -567,48 +580,66 @@ export async function pullCloudTasks(): Promise<void> {
   const pullRun = enqueueSyncOperation(async () => {
     try {
       const epochAtStart = pushEpoch;
-      const token = await getFirebaseIdToken();
-      if (!token) return;
+      const rawToken = await getFirebaseIdToken();
+      const cleanToken = rawToken?.trim();
+      if (!cleanToken) return;
 
       let serverTasks: any[] = [];
       let fetchSucceeded = false;
 
-      if (Capacitor.isNativePlatform()) {
-        const res = await CapacitorHttp.get({
-          url: TASKS_SYNC_API_URL,
-          headers: {
-            'Authorization': `Bearer ${token}`
-          },
-          connectTimeout: 8000,
-          readTimeout: 8000
-        });
-        const parsed = typeof res.data === 'string' ? JSON.parse(res.data) : res.data;
-        if (res.status >= 200 && res.status < 300 && parsed && parsed.success && Array.isArray(parsed.tasks)) {
-          serverTasks = parsed.tasks;
-          fetchSucceeded = true;
-          updateServerClockOffset(parsed.serverNow);
+      const sendTaskPull = async (authToken: string): Promise<{ status: number; parsed: any }> => {
+        const requestUrl = `${TASKS_SYNC_API_URL}?token=${encodeURIComponent(authToken)}&t=${Date.now()}`;
+        if (Capacitor.isNativePlatform()) {
+          const res = await CapacitorHttp.get({
+            url: requestUrl,
+            headers: {
+              'Authorization': `Bearer ${authToken}`
+            },
+            connectTimeout: 8000,
+            readTimeout: 8000
+          });
+          const parsed =
+            res.status >= 200 && res.status < 300
+              ? (typeof res.data === 'string' ? JSON.parse(res.data) : res.data)
+              : null;
+          return { status: res.status, parsed };
         }
-      } else {
+
         const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
         const timer = controller ? setTimeout(() => controller.abort(), 10000) : null;
         try {
-          const res = await fetch(TASKS_SYNC_API_URL, {
+          const res = await fetch(requestUrl, {
             headers: {
-              'Authorization': `Bearer ${token}`
+              'Authorization': `Bearer ${authToken}`
             },
+            cache: 'no-store',
             signal: controller?.signal
           });
-          if (res.ok) {
-            const json = await res.json();
-            if (json.success && Array.isArray(json.tasks)) {
-              serverTasks = json.tasks;
-              fetchSucceeded = true;
-              updateServerClockOffset(json.serverNow);
-            }
-          }
+          const parsed = res.ok ? await res.json() : null;
+          return { status: res.status, parsed };
         } finally {
           if (timer) clearTimeout(timer);
         }
+      };
+
+      let pullResult = await sendTaskPull(cleanToken);
+      if (pullResult.status === 401) {
+        const refreshedToken = (await getFirebaseIdToken(true))?.trim();
+        if (refreshedToken) {
+          pullResult = await sendTaskPull(refreshedToken);
+        }
+      }
+
+      if (
+        pullResult.status >= 200 &&
+        pullResult.status < 300 &&
+        pullResult.parsed &&
+        pullResult.parsed.success &&
+        Array.isArray(pullResult.parsed.tasks)
+      ) {
+        serverTasks = pullResult.parsed.tasks;
+        fetchSucceeded = true;
+        updateServerClockOffset(pullResult.parsed.serverNow);
       }
 
       if (!fetchSucceeded) return;

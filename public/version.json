@@ -1,7 +1,7 @@
 {
-  "version": "1.14.1.0",
-  "versionCode": 164,
-  "releaseDate": "2026-12-02",
+  "version": "1.15.0.0",
+  "versionCode": 165,
+  "releaseDate": "2026-12-03",
   "versionScheme": {
     "digit1": "App Version",
     "digit2": "Major Features added",
@@ -13,16 +13,16 @@
   "forceUpdate": false,
   "developer": "Kurzyrio",
   "supportEmail": "jerriviencenatad@gmail.com",
-  "title": "Schedule Conflict Prompts, App Tutorials Page, Task Done Controls & Stability Fixes",
+  "title": "Unified Jeep Routing, Google Maps Link Import, Native GPS & Updated Davao Fares",
   "releaseNotes": [
-    "Fixed an Android dropdown crash on screen resize and improved announcement posters to naturally fit every screen size with tap-to-zoom.",
-    "Added Google Play Flexible In-App Updates so newer updates download in the background with a clean restart banner.",
-    "Added duplicate and time-conflict prompts when creating, editing, or importing class schedules.",
-    "Added a dedicated App Tutorials page in Settings, upgraded Task Mark Done controls with Undo, fixed daily Routine alarms, and added loading overlays across async actions."
+    "Unified Single-Ride and Double-Ride jeep routing so pickup points snap cleanly to the end of your walking or tricycle path, with automatic map route drawing and transfer pins.",
+    "Added Google Maps sharing, pasted link/coordinate import (including Directions routes), and Davao online place search directly inside Jeep Route Finder.",
+    "Upgraded Davao City Jeepney Fare Calculator with a cleaner minimalist design and updated Traditional (₱14 / ₱11.25) and Modern (₱17 / ₱13.50) fares.",
+    "Overhauled GPS accuracy and the native 1-tap Open Location dialog, added cached announcements that load during splash, and improved cloud task sync reliability."
   ],
   "downloadUrl": "https://skweladabaw.kurzyrio.site/download",
-  "apkUrl": "https://skweladabaw.kurzyrio.site/downloads/SkwelaDabaw-v1.14.1.0.apk",
-  "sizeBytes": 28758872,
-  "sizeFormatted": "27.4 MB",
-  "sha256": "ceee323970d9b20885c61e932837c38ebdcfcaa99dbb35db82f5dae9be666b89"
+  "apkUrl": "https://skweladabaw.kurzyrio.site/downloads/SkwelaDabaw-v1.15.0.0.apk",
+  "sizeBytes": 28853718,
+  "sizeFormatted": "27.5 MB",
+  "sha256": "32631f64911e511df272f52bd76e0ea5bfd5a3461d3bfeeb55cf216d48c87059"
 }

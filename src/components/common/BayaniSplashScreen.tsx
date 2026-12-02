@@ -11,9 +11,10 @@ import {
   scheduleCommuteAndEasterNotifications
 } from '../../services/notificationService';
 import { CURRENT_APP_VERSION } from '../../services/updateService';
+import { PopupAnnouncement, prepareLaunchAnnouncement } from '../../services/announcementService';
 
 interface BayaniSplashScreenProps {
-  onFinish: () => void;
+  onFinish: (readyAnnouncement?: PopupAnnouncement | null) => void;
   durationMs?: number;
 }
 
@@ -23,14 +24,16 @@ export const BayaniSplashScreen: React.FC<BayaniSplashScreenProps> = ({
   const [statusText, setStatusText] = useState<string>('Starting your day in Davao...');
   const [isFadingOut, setIsFadingOut] = useState<boolean>(false);
   const hasFinishedRef = useRef<boolean>(false);
+  const readyAnnouncementRef = useRef<PopupAnnouncement | null>(null);
 
-  const finishSplash = useCallback(() => {
+  const finishSplash = useCallback((announcement?: PopupAnnouncement | null) => {
     if (hasFinishedRef.current) return;
     hasFinishedRef.current = true;
+    const finalAnnouncement = announcement !== undefined ? announcement : readyAnnouncementRef.current;
     playEagleSound('chirp');
     setIsFadingOut(true);
     setTimeout(() => {
-      onFinish();
+      onFinish(finalAnnouncement);
     }, 200);
   }, [onFinish]);
 
@@ -50,16 +53,35 @@ export const BayaniSplashScreen: React.FC<BayaniSplashScreenProps> = ({
         const savedTheme = localStorage.getItem('skweladabaw_theme') || DEFAULT_THEME_ID;
         applyTheme(savedTheme);
 
+        // Stage 3: Check & cache/preload active campus announcement before leaving splash
+        if (isMounted) {
+          setStatusText('Checking announcements...');
+        }
+        try {
+          const announcement = await Promise.race([
+            prepareLaunchAnnouncement((stage) => {
+              if (!isMounted) return;
+              if (stage === 'downloading') {
+                setStatusText('Loading announcement...');
+              }
+            }, 2800),
+            new Promise<null>((resolve) => setTimeout(() => resolve(null), 3200))
+          ]);
+          readyAnnouncementRef.current = announcement;
+        } catch (_) {
+          readyAnnouncementRef.current = null;
+        }
+
         if (isMounted) {
           setStatusText('Ready for campus & commute');
         }
 
-        // Complete splash immediately as local database is ready
+        // Complete splash and immediately hand off ready announcement to App
         setTimeout(() => {
-          finishSplash();
-        }, 320);
+          finishSplash(readyAnnouncementRef.current);
+        }, 180);
 
-        // Stage 3 (Non-blocking Background Task):
+        // Stage 4 (Non-blocking Background Task):
         // Run notification channels & reminder scheduling asynchronously without delaying UI startup
         setTimeout(async () => {
           try {
@@ -82,17 +104,17 @@ export const BayaniSplashScreen: React.FC<BayaniSplashScreenProps> = ({
       } catch (err) {
         console.warn('Initialization notice:', err);
         if (isMounted) {
-          finishSplash();
+          finishSplash(readyAnnouncementRef.current);
         }
       }
     };
 
     runInitialization();
 
-    // Failsafe timeout so the user is never stuck on splash
+    // Failsafe timeout so slow networks never stall startup while still letting announcement preload finish
     const failsafeTimer = setTimeout(() => {
-      finishSplash();
-    }, 1500);
+      finishSplash(readyAnnouncementRef.current);
+    }, 4200);
 
     return () => {
       isMounted = false;

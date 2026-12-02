@@ -37,6 +37,17 @@ import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
 import android.os.Looper;
+import androidx.core.app.ActivityCompat;
+
+import com.google.android.gms.common.api.ResolvableApiException;
+import com.google.android.gms.location.FusedLocationProviderClient;
+import com.google.android.gms.location.LocationCallback;
+import com.google.android.gms.location.LocationRequest;
+import com.google.android.gms.location.LocationResult;
+import com.google.android.gms.location.LocationServices;
+import com.google.android.gms.location.LocationSettingsRequest;
+import com.google.android.gms.location.Priority;
+import com.google.android.gms.tasks.CancellationTokenSource;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -58,11 +69,25 @@ import com.getcapacitor.annotation.PermissionCallback;
 )
 public class WidgetBridgePlugin extends Plugin {
     private static WidgetBridgePlugin instance;
+    private FusedLocationProviderClient fusedLocationClient;
+    private LocationCallback activeLocationCallback;
 
     @Override
     public void load() {
         super.load();
         instance = this;
+        try {
+            Context ctx = getContext();
+            if (ctx != null) {
+                fusedLocationClient = LocationServices.getFusedLocationProviderClient(ctx);
+            }
+        } catch (Exception ignored) {}
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        stopNativeLocationWatchInternal();
+        super.handleOnDestroy();
     }
 
     public static void notifyLaunchTarget(String tab, String action) {
@@ -489,6 +514,150 @@ public class WidgetBridgePlugin extends Plugin {
         }
     }
 
+    private boolean isLocationMasterEnabled(Context context) {
+        if (context == null) return false;
+        LocationManager lm = (LocationManager) context.getSystemService(Context.LOCATION_SERVICE);
+        if (lm == null) return false;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            try {
+                return lm.isLocationEnabled();
+            } catch (Exception ignored) {}
+        }
+        boolean gps = false;
+        boolean net = false;
+        try { gps = lm.isProviderEnabled(LocationManager.GPS_PROVIDER); } catch (Exception ignored) {}
+        try { net = lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER); } catch (Exception ignored) {}
+        return gps || net;
+    }
+
+    private boolean hasLocationPermission(Context context) {
+        if (context == null) return false;
+        boolean hasFine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        boolean hasCoarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        return hasFine || hasCoarse;
+    }
+
+    private boolean canAskLocationPermissionAgain() {
+        Activity activity = getActivity();
+        Context context = getContext();
+        if (activity == null || context == null) return true;
+        if (hasLocationPermission(context)) return true;
+        SharedPreferences prefs = context.getSharedPreferences("SkwelaLocationPrefs", Context.MODE_PRIVATE);
+        boolean askedBefore = prefs.getBoolean("asked_location_perm", false);
+        if (!askedBefore) return true;
+        return ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.ACCESS_FINE_LOCATION)
+            || ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.ACCESS_COARSE_LOCATION);
+    }
+
+    private FusedLocationProviderClient ensureFusedClient(Context context) {
+        if (fusedLocationClient == null && context != null) {
+            try {
+                fusedLocationClient = LocationServices.getFusedLocationProviderClient(context);
+            } catch (Exception ignored) {}
+        }
+        return fusedLocationClient;
+    }
+
+    @PluginMethod
+    public void requestLocationPermission(PluginCall call) {
+        Context context = getContext();
+        if (context == null) {
+            call.reject("Context is not available");
+            return;
+        }
+        if (hasLocationPermission(context)) {
+            JSObject ret = new JSObject();
+            ret.put("granted", true);
+            ret.put("canAskAgain", true);
+            call.resolve(ret);
+            return;
+        }
+        context.getSharedPreferences("SkwelaLocationPrefs", Context.MODE_PRIVATE)
+            .edit().putBoolean("asked_location_perm", true).apply();
+        requestPermissionForAlias("location", call, "explicitLocationPermsCallback");
+    }
+
+    @PermissionCallback
+    public void explicitLocationPermsCallback(PluginCall call) {
+        Context context = getContext();
+        boolean granted = hasLocationPermission(context);
+        JSObject ret = new JSObject();
+        ret.put("granted", granted);
+        ret.put("canAskAgain", granted || canAskLocationPermissionAgain());
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void promptEnableLocation(PluginCall call) {
+        Activity activity = getActivity();
+        Context context = activity != null ? activity : getContext();
+        if (context == null) {
+            JSObject ret = new JSObject();
+            ret.put("enabled", false);
+            ret.put("method", "unavailable");
+            call.resolve(ret);
+            return;
+        }
+
+        if (isLocationMasterEnabled(context)) {
+            JSObject ret = new JSObject();
+            ret.put("enabled", true);
+            ret.put("method", "already_on");
+            call.resolve(ret);
+            return;
+        }
+
+        if (!(activity instanceof MainActivity)) {
+            JSObject ret = new JSObject();
+            ret.put("enabled", false);
+            ret.put("method", "unavailable");
+            call.resolve(ret);
+            return;
+        }
+
+        final MainActivity mainActivity = (MainActivity) activity;
+        mainActivity.runOnUiThread(() -> {
+            try {
+                LocationRequest req = new LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 3000L)
+                    .setMinUpdateIntervalMillis(1500L)
+                    .build();
+                LocationSettingsRequest settingsRequest = new LocationSettingsRequest.Builder()
+                    .addLocationRequest(req)
+                    .setAlwaysShow(true)
+                    .build();
+
+                LocationServices.getSettingsClient(mainActivity)
+                    .checkLocationSettings(settingsRequest)
+                    .addOnSuccessListener(response -> {
+                        JSObject ret = new JSObject();
+                        ret.put("enabled", true);
+                        ret.put("method", "already_on");
+                        call.resolve(ret);
+                    })
+                    .addOnFailureListener(exception -> {
+                        if (exception instanceof ResolvableApiException) {
+                            mainActivity.launchLocationResolution((ResolvableApiException) exception, enabled -> {
+                                JSObject ret = new JSObject();
+                                ret.put("enabled", enabled || isLocationMasterEnabled(mainActivity));
+                                ret.put("method", "gms_dialog");
+                                call.resolve(ret);
+                            });
+                        } else {
+                            JSObject ret = new JSObject();
+                            ret.put("enabled", isLocationMasterEnabled(mainActivity));
+                            ret.put("method", "unavailable");
+                            call.resolve(ret);
+                        }
+                    });
+            } catch (Exception e) {
+                JSObject ret = new JSObject();
+                ret.put("enabled", isLocationMasterEnabled(mainActivity));
+                ret.put("method", "unavailable");
+                call.resolve(ret);
+            }
+        });
+    }
+
     @PluginMethod
     public void getCurrentLocation(PluginCall call) {
         Context context = getContext();
@@ -497,10 +666,9 @@ public class WidgetBridgePlugin extends Plugin {
             return;
         }
 
-        boolean hasFine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
-        boolean hasCoarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
-
-        if (!hasFine && !hasCoarse) {
+        if (!hasLocationPermission(context)) {
+            context.getSharedPreferences("SkwelaLocationPrefs", Context.MODE_PRIVATE)
+                .edit().putBoolean("asked_location_perm", true).apply();
             requestPermissionForAlias("location", call, "locationPermsCallback");
             return;
         }
@@ -511,13 +679,11 @@ public class WidgetBridgePlugin extends Plugin {
     @PermissionCallback
     public void locationPermsCallback(PluginCall call) {
         Context context = getContext();
-        boolean hasFine = context != null && ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
-        boolean hasCoarse = context != null && ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
-
-        if (hasFine || hasCoarse) {
+        if (hasLocationPermission(context)) {
             fetchNativeLocation(call);
         } else {
-            call.reject("Location permission was denied by user");
+            boolean canAsk = canAskLocationPermissionAgain();
+            call.reject(canAsk ? "PERMISSION_DENIED" : "PERMISSION_PERMANENTLY_DENIED");
         }
     }
 
@@ -525,8 +691,13 @@ public class WidgetBridgePlugin extends Plugin {
     public void openLocationSettings(PluginCall call) {
         Activity activity = getActivity();
         Context context = activity != null ? activity : getContext();
-        if (context != null) {
-            String type = call.getString("type", "location");
+        if (context == null) {
+            call.reject("Unable to open device settings");
+            return;
+        }
+
+        final String type = call.getString("type", "location");
+        Runnable openTask = () -> {
             try {
                 Intent intent;
                 if ("permission".equalsIgnoreCase(type)) {
@@ -535,33 +706,38 @@ public class WidgetBridgePlugin extends Plugin {
                 } else {
                     intent = new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS);
                 }
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 if (activity != null) {
                     activity.startActivity(intent);
                 } else {
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                     context.startActivity(intent);
                 }
                 JSObject ret = new JSObject();
                 ret.put("success", true);
                 call.resolve(ret);
-                return;
             } catch (Exception e) {
                 try {
                     Intent fallbackIntent = new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS);
-                    fallbackIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                     if (activity != null) {
                         activity.startActivity(fallbackIntent);
                     } else {
+                        fallbackIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                         context.startActivity(fallbackIntent);
                     }
                     JSObject ret = new JSObject();
                     ret.put("success", true);
                     call.resolve(ret);
-                    return;
-                } catch (Exception ignored) {}
+                } catch (Exception ignored) {
+                    call.reject("Unable to open device settings");
+                }
             }
+        };
+
+        if (activity != null) {
+            activity.runOnUiThread(openTask);
+        } else {
+            openTask.run();
         }
-        call.reject("Unable to open device settings");
     }
 
     @PluginMethod
@@ -571,24 +747,105 @@ public class WidgetBridgePlugin extends Plugin {
             call.reject("Context is not available");
             return;
         }
-        LocationManager lm = (LocationManager) context.getSystemService(Context.LOCATION_SERVICE);
-        boolean isGpsEnabled = false;
-        boolean isNetworkEnabled = false;
-        if (lm != null) {
-            try {
-                isGpsEnabled = lm.isProviderEnabled(LocationManager.GPS_PROVIDER);
-            } catch (Exception ignored) {}
-            try {
-                isNetworkEnabled = lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER);
-            } catch (Exception ignored) {}
-        }
         boolean hasFine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
         boolean hasCoarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        boolean isPermitted = hasFine || hasCoarse;
+        boolean isGpsEnabled = isLocationMasterEnabled(context);
 
         JSObject ret = new JSObject();
-        ret.put("isPermitted", hasFine || hasCoarse);
-        ret.put("isGpsEnabled", isGpsEnabled || isNetworkEnabled);
+        ret.put("isPermitted", isPermitted);
+        ret.put("isGpsEnabled", isGpsEnabled);
+        ret.put("hasFine", hasFine);
+        ret.put("hasCoarse", hasCoarse);
+        ret.put("canAskAgain", isPermitted || canAskLocationPermissionAgain());
         call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void startLocationWatch(PluginCall call) {
+        Context context = getContext();
+        if (context == null) {
+            call.reject("Context is not available");
+            return;
+        }
+        if (!hasLocationPermission(context)) {
+            call.reject(canAskLocationPermissionAgain() ? "PERMISSION_DENIED" : "PERMISSION_PERMANENTLY_DENIED");
+            return;
+        }
+        if (!isLocationMasterEnabled(context)) {
+            call.reject("GPS_DISABLED");
+            return;
+        }
+
+        FusedLocationProviderClient client = ensureFusedClient(context);
+        if (client == null) {
+            call.reject("FUSED_UNAVAILABLE");
+            return;
+        }
+
+        stopNativeLocationWatchInternal();
+        try {
+            LocationRequest req = new LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 2500L)
+                .setMinUpdateIntervalMillis(1500L)
+                .setMinUpdateDistanceMeters(3.0f)
+                .build();
+
+            activeLocationCallback = new LocationCallback() {
+                @Override
+                public void onLocationResult(LocationResult result) {
+                    if (result == null) return;
+                    Location loc = result.getLastLocation();
+                    if (loc != null) {
+                        JSObject data = new JSObject();
+                        data.put("lat", loc.getLatitude());
+                        data.put("lng", loc.getLongitude());
+                        data.put("accuracy", (double) loc.getAccuracy());
+                        data.put("timestamp", loc.getTime());
+                        notifyListeners("locationUpdate", data);
+                    }
+                }
+            };
+
+            client.requestLocationUpdates(req, activeLocationCallback, Looper.getMainLooper());
+            JSObject ret = new JSObject();
+            ret.put("success", true);
+            call.resolve(ret);
+        } catch (SecurityException se) {
+            call.reject("PERMISSION_DENIED");
+        } catch (Exception e) {
+            call.reject("WATCH_FAILED: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void stopLocationWatch(PluginCall call) {
+        stopNativeLocationWatchInternal();
+        JSObject ret = new JSObject();
+        ret.put("success", true);
+        call.resolve(ret);
+    }
+
+    private void stopNativeLocationWatchInternal() {
+        try {
+            if (fusedLocationClient != null && activeLocationCallback != null) {
+                fusedLocationClient.removeLocationUpdates(activeLocationCallback);
+            }
+        } catch (Exception ignored) {}
+        activeLocationCallback = null;
+    }
+
+    private boolean isBetterLocation(Location candidate, Location currentBest) {
+        if (candidate == null) return false;
+        if (currentBest == null) return true;
+        long timeDelta = candidate.getTime() - currentBest.getTime();
+        boolean isSignificantlyNewer = timeDelta > 60000L;
+        boolean isSignificantlyOlder = timeDelta < -60000L;
+        if (isSignificantlyNewer) return true;
+        if (isSignificantlyOlder) return false;
+
+        int accuracyDelta = (int) (candidate.getAccuracy() - currentBest.getAccuracy());
+        if (accuracyDelta < 0) return true;
+        return timeDelta > 0 && accuracyDelta <= 25;
     }
 
     private void fetchNativeLocation(PluginCall call) {
@@ -598,27 +855,116 @@ public class WidgetBridgePlugin extends Plugin {
             return;
         }
 
+        if (!isLocationMasterEnabled(context)) {
+            call.reject("GPS_DISABLED");
+            return;
+        }
+
+        final android.os.Handler handler = new android.os.Handler(Looper.getMainLooper());
+        final boolean[] resolved = {false};
+
+        // 1. Primary path: Google Play Services FusedLocationProviderClient (sub-second indoor & outdoor lock)
+        FusedLocationProviderClient client = ensureFusedClient(context);
+        if (client != null) {
+            final CancellationTokenSource cts = new CancellationTokenSource();
+            final Runnable gmsTimeout = () -> {
+                if (resolved[0]) return;
+                try { cts.cancel(); } catch (Exception ignored) {}
+                // Try last known Fused location before falling back to LocationManager
+                try {
+                    client.getLastLocation().addOnSuccessListener(lastLoc -> {
+                        if (resolved[0]) return;
+                        if (lastLoc != null && (System.currentTimeMillis() - lastLoc.getTime()) < 180000L) {
+                            resolved[0] = true;
+                            JSObject res = new JSObject();
+                            res.put("lat", lastLoc.getLatitude());
+                            res.put("lng", lastLoc.getLongitude());
+                            res.put("accuracy", (double) lastLoc.getAccuracy());
+                            call.resolve(res);
+                        } else {
+                            fetchWithLocationManager(context, call, resolved);
+                        }
+                    }).addOnFailureListener(e -> {
+                        if (!resolved[0]) fetchWithLocationManager(context, call, resolved);
+                    });
+                } catch (SecurityException se) {
+                    if (!resolved[0]) {
+                        resolved[0] = true;
+                        call.reject("PERMISSION_DENIED");
+                    }
+                } catch (Exception e) {
+                    if (!resolved[0]) fetchWithLocationManager(context, call, resolved);
+                }
+            };
+
+            handler.postDelayed(gmsTimeout, 6000L);
+
+            try {
+                // Fast-path: check fresh high-accuracy cached Fused fix (< 20s and <= 35m)
+                client.getLastLocation().addOnSuccessListener(lastLoc -> {
+                    if (resolved[0]) return;
+                    long now = System.currentTimeMillis();
+                    if (lastLoc != null && (now - lastLoc.getTime()) < 20000L && lastLoc.getAccuracy() <= 35.0f) {
+                        resolved[0] = true;
+                        handler.removeCallbacks(gmsTimeout);
+                        try { cts.cancel(); } catch (Exception ignored) {}
+                        JSObject res = new JSObject();
+                        res.put("lat", lastLoc.getLatitude());
+                        res.put("lng", lastLoc.getLongitude());
+                        res.put("accuracy", (double) lastLoc.getAccuracy());
+                        call.resolve(res);
+                    }
+                });
+
+                client.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, cts.getToken())
+                    .addOnSuccessListener(loc -> {
+                        if (resolved[0]) return;
+                        if (loc != null) {
+                            resolved[0] = true;
+                            handler.removeCallbacks(gmsTimeout);
+                            JSObject res = new JSObject();
+                            res.put("lat", loc.getLatitude());
+                            res.put("lng", loc.getLongitude());
+                            res.put("accuracy", (double) loc.getAccuracy());
+                            call.resolve(res);
+                        }
+                    })
+                    .addOnFailureListener(err -> {
+                        if (resolved[0]) return;
+                        handler.removeCallbacks(gmsTimeout);
+                        fetchWithLocationManager(context, call, resolved);
+                    });
+                return;
+            } catch (SecurityException se) {
+                handler.removeCallbacks(gmsTimeout);
+                resolved[0] = true;
+                call.reject("PERMISSION_DENIED");
+                return;
+            } catch (Exception ignored) {
+                handler.removeCallbacks(gmsTimeout);
+            }
+        }
+
+        fetchWithLocationManager(context, call, resolved);
+    }
+
+    private void fetchWithLocationManager(Context context, PluginCall call, final boolean[] resolved) {
+        if (resolved[0]) return;
+
         LocationManager lm = (LocationManager) context.getSystemService(Context.LOCATION_SERVICE);
         if (lm == null) {
-            call.reject("LocationManager service not found");
+            resolved[0] = true;
+            call.reject("TIMEOUT");
             return;
         }
 
-        boolean isGpsEnabled = false;
-        boolean isNetworkEnabled = false;
-        try {
-            isGpsEnabled = lm.isProviderEnabled(LocationManager.GPS_PROVIDER);
-        } catch (Exception ignored) {}
-        try {
-            isNetworkEnabled = lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER);
-        } catch (Exception ignored) {}
-
-        if (!isGpsEnabled && !isNetworkEnabled) {
-            call.reject("Location services are disabled in device settings");
+        if (!isLocationMasterEnabled(context)) {
+            resolved[0] = true;
+            call.reject("GPS_DISABLED");
             return;
         }
 
-        // 1. Check for best recent cached location across all providers
+        // Check best recent cached location across all providers using proper accuracy/recency ranking
         Location bestLocation = null;
         try {
             List<String> providers = lm.getAllProviders();
@@ -627,19 +973,17 @@ public class WidgetBridgePlugin extends Plugin {
                     if (provider == null) continue;
                     try {
                         Location l = lm.getLastKnownLocation(provider);
-                        if (l != null) {
-                            if (bestLocation == null || l.getTime() > bestLocation.getTime() || (l.getAccuracy() < bestLocation.getAccuracy() && (System.currentTimeMillis() - l.getTime()) < 600000)) {
-                                bestLocation = l;
-                            }
+                        if (l != null && isBetterLocation(l, bestLocation)) {
+                            bestLocation = l;
                         }
                     } catch (SecurityException ignored) {}
                 }
             }
         } catch (Exception ignored) {}
 
-        // If cached location is fresh (< 20 seconds) and high-accuracy (<= 25 meters), return immediately
         long now = System.currentTimeMillis();
-        if (bestLocation != null && (now - bestLocation.getTime()) < 20000 && bestLocation.getAccuracy() <= 25.0f) {
+        if (bestLocation != null && (now - bestLocation.getTime()) < 20000L && bestLocation.getAccuracy() <= 35.0f) {
+            resolved[0] = true;
             JSObject res = new JSObject();
             res.put("lat", bestLocation.getLatitude());
             res.put("lng", bestLocation.getLongitude());
@@ -648,29 +992,23 @@ public class WidgetBridgePlugin extends Plugin {
             return;
         }
 
-        // 2. Request updates concurrently (GPS for pinpoint precision, Network as immediate coarse fallback)
         final Location[] currentBest = { bestLocation };
-        android.os.Handler handler = new android.os.Handler(Looper.getMainLooper());
-        final boolean[] resolved = {false};
+        final android.os.Handler handler = new android.os.Handler(Looper.getMainLooper());
         final Runnable[] timeoutRunnableHolder = new Runnable[1];
+
         final LocationListener commonListener = new LocationListener() {
             @Override
             public void onLocationChanged(Location location) {
-                if (resolved[0]) return;
-                
-                // Track best location seen
-                if (currentBest[0] == null || location.getAccuracy() < currentBest[0].getAccuracy()) {
+                if (resolved[0] || location == null) return;
+                if (isBetterLocation(location, currentBest[0])) {
                     currentBest[0] = location;
                 }
-
-                // If high accuracy (< 25m) or from GPS provider, resolve immediately
-                if (location.getAccuracy() <= 25.0f || LocationManager.GPS_PROVIDER.equals(location.getProvider())) {
+                if (location.getAccuracy() <= 45.0f) {
                     resolved[0] = true;
                     if (timeoutRunnableHolder[0] != null) {
                         handler.removeCallbacks(timeoutRunnableHolder[0]);
                     }
                     try { lm.removeUpdates(this); } catch (Exception ignored) {}
-
                     JSObject res = new JSObject();
                     res.put("lat", location.getLatitude());
                     res.put("lng", location.getLongitude());
@@ -688,50 +1026,62 @@ public class WidgetBridgePlugin extends Plugin {
             if (resolved[0]) return;
             resolved[0] = true;
             try { lm.removeUpdates(commonListener); } catch (Exception ignored) {}
-
             Location fallback = currentBest[0];
-            if (fallback != null) {
+            if (fallback != null && (System.currentTimeMillis() - fallback.getTime()) < 600000L) {
                 JSObject res = new JSObject();
                 res.put("lat", fallback.getLatitude());
                 res.put("lng", fallback.getLongitude());
                 res.put("accuracy", (double) fallback.getAccuracy());
                 call.resolve(res);
             } else {
-                call.reject("GPS location request timed out");
+                call.reject("TIMEOUT");
             }
         };
         timeoutRunnableHolder[0] = timeoutRunnable;
-        handler.postDelayed(timeoutRunnable, 6500);
+        handler.postDelayed(timeoutRunnable, 6500L);
 
         try {
-            if (isNetworkEnabled) {
-                lm.requestSingleUpdate(LocationManager.NETWORK_PROVIDER, commonListener, Looper.getMainLooper());
-            }
-            if (isGpsEnabled) {
-                lm.requestSingleUpdate(LocationManager.GPS_PROVIDER, commonListener, Looper.getMainLooper());
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                String provider = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && lm.hasProvider(LocationManager.FUSED_PROVIDER)
+                    ? LocationManager.FUSED_PROVIDER
+                    : (lm.isProviderEnabled(LocationManager.GPS_PROVIDER) ? LocationManager.GPS_PROVIDER : LocationManager.NETWORK_PROVIDER);
+                lm.getCurrentLocation(provider, null, ContextCompat.getMainExecutor(context), loc -> {
+                    if (resolved[0]) return;
+                    if (loc != null) {
+                        resolved[0] = true;
+                        handler.removeCallbacks(timeoutRunnable);
+                        JSObject res = new JSObject();
+                        res.put("lat", loc.getLatitude());
+                        res.put("lng", loc.getLongitude());
+                        res.put("accuracy", (double) loc.getAccuracy());
+                        call.resolve(res);
+                    }
+                });
+            } else {
+                boolean isGpsEnabled = false;
+                boolean isNetworkEnabled = false;
+                try { isGpsEnabled = lm.isProviderEnabled(LocationManager.GPS_PROVIDER); } catch (Exception ignored) {}
+                try { isNetworkEnabled = lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER); } catch (Exception ignored) {}
+                if (isNetworkEnabled) {
+                    lm.requestSingleUpdate(LocationManager.NETWORK_PROVIDER, commonListener, Looper.getMainLooper());
+                }
+                if (isGpsEnabled) {
+                    lm.requestSingleUpdate(LocationManager.GPS_PROVIDER, commonListener, Looper.getMainLooper());
+                }
             }
         } catch (SecurityException e) {
             if (!resolved[0]) {
                 resolved[0] = true;
                 handler.removeCallbacks(timeoutRunnable);
                 try { lm.removeUpdates(commonListener); } catch (Exception ignored) {}
-                call.reject("Location permission security exception: " + e.getMessage());
+                call.reject("PERMISSION_DENIED");
             }
         } catch (Exception e) {
             if (!resolved[0]) {
                 resolved[0] = true;
                 handler.removeCallbacks(timeoutRunnable);
                 try { lm.removeUpdates(commonListener); } catch (Exception ignored) {}
-                Location fallbackLoc = currentBest[0];
-                if (fallbackLoc != null) {
-                    JSObject res = new JSObject();
-                    res.put("lat", fallbackLoc.getLatitude());
-                    res.put("lng", fallbackLoc.getLongitude());
-                    res.put("accuracy", (double) fallbackLoc.getAccuracy());
-                    call.resolve(res);
-                } else {
-                    call.reject("Failed to request location: " + e.getMessage());
-                }
+                call.reject("TIMEOUT");
             }
         }
     }

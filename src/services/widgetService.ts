@@ -26,7 +26,17 @@ export interface WidgetBridgePluginType {
   getLaunchTarget(): Promise<{ tab: string; action: string; url?: string }>;
   getCurrentLocation(): Promise<{ lat: number; lng: number; accuracy?: number }>;
   openLocationSettings(options?: { type?: 'location' | 'permission' }): Promise<{ success: boolean }>;
-  checkLocationStatus?(): Promise<{ isPermitted: boolean; isGpsEnabled: boolean }>;
+  checkLocationStatus?(): Promise<{
+    isPermitted: boolean;
+    isGpsEnabled: boolean;
+    hasFine?: boolean;
+    hasCoarse?: boolean;
+    canAskAgain?: boolean;
+  }>;
+  requestLocationPermission?(): Promise<{ granted: boolean; canAskAgain: boolean }>;
+  promptEnableLocation?(): Promise<{ enabled: boolean; method: 'already_on' | 'gms_dialog' | 'unavailable' }>;
+  startLocationWatch?(): Promise<{ success: boolean }>;
+  stopLocationWatch?(): Promise<{ success: boolean }>;
   getNetworkStatus?(): Promise<{
     connected: boolean;
     validated?: boolean;

@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { X, ExternalLink, Heart, AlertTriangle, Bell, Clock, Calendar, ShieldAlert } from 'lucide-react';
 import { PopupAnnouncement, snoozeAnnouncement, dismissAnnouncement } from '../../services/announcementService';
+import { imageCacheService } from '../../services/imageCacheService';
 import { useBackHandler, BackPriority } from '../../hooks/useBackHandler';
 import { playEagleSound } from '../../utils/audio';
 
@@ -17,6 +18,41 @@ export const AnnouncementPopupModal: React.FC<AnnouncementPopupModalProps> = ({
   const [dontShowToday, setDontShowToday] = useState(false);
   const [imageError, setImageError] = useState(false);
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
+  const [resolvedImageSrc, setResolvedImageSrc] = useState<string | null>(() => {
+    if (announcement.cachedImageUrl) return announcement.cachedImageUrl;
+    if (!announcement.imageData) return null;
+    return imageCacheService.getSync(announcement.imageData) || announcement.imageData;
+  });
+
+  useEffect(() => {
+    let active = true;
+    setImageError(false);
+
+    if (announcement.cachedImageUrl) {
+      setResolvedImageSrc(announcement.cachedImageUrl);
+      return;
+    }
+
+    if (!announcement.imageData) {
+      setResolvedImageSrc(null);
+      return;
+    }
+
+    const syncHit = imageCacheService.getSync(announcement.imageData);
+    setResolvedImageSrc(syncHit || announcement.imageData);
+
+    if (announcement.imageData.startsWith('http')) {
+      imageCacheService.getImageUrl(announcement.imageData).then((blobUrl) => {
+        if (active && blobUrl) {
+          setResolvedImageSrc(blobUrl);
+        }
+      }).catch(() => {});
+    }
+
+    return () => {
+      active = false;
+    };
+  }, [announcement.id, announcement.imageData, announcement.cachedImageUrl]);
 
   // Dismiss lightbox first if open, then modal on Android physical Back press
   useBackHandler(isLightboxOpen, () => setIsLightboxOpen(false), BackPriority.POPUP, 'announcement_popup_lightbox');
@@ -112,7 +148,7 @@ export const AnnouncementPopupModal: React.FC<AnnouncementPopupModalProps> = ({
         {/* Scrollable Poster + Copy Body */}
         <div className="flex-1 min-h-0 overflow-y-auto space-y-4 pr-0.5">
           {/* Screen-Adaptive Natural-Fit Poster (hugs artwork with zero void/blank bars) */}
-          {announcement.imageData && !imageError && (
+          {resolvedImageSrc && !imageError && (
             <div
               onClick={() => setIsLightboxOpen(true)}
               role="button"
@@ -127,11 +163,11 @@ export const AnnouncementPopupModal: React.FC<AnnouncementPopupModalProps> = ({
               className="mx-auto w-fit max-w-full shrink-0 rounded-2xl overflow-hidden border border-[var(--card-border)] cursor-pointer pressable"
             >
               <img
-                src={announcement.imageData}
+                src={resolvedImageSrc}
                 alt={announcement.title}
                 onError={() => setImageError(true)}
                 className="block max-w-full max-h-[54vh] sm:max-h-[58vh] w-auto h-auto select-none"
-                loading="lazy"
+                decoding="async"
               />
             </div>
           )}
@@ -194,7 +230,7 @@ export const AnnouncementPopupModal: React.FC<AnnouncementPopupModalProps> = ({
       </div>
 
       {/* Tap-to-Zoom Fullscreen Lightbox */}
-      {isLightboxOpen && announcement.imageData && (
+      {isLightboxOpen && resolvedImageSrc && (
         <div
           className="fixed inset-0 z-[60] flex items-center justify-center p-4 pt-[max(3.5rem,calc(env(safe-area-inset-top)+2.75rem))] pb-[max(1rem,env(safe-area-inset-bottom))] bg-black/90 backdrop-blur-md animate-fade-in"
           onClick={(e) => {
@@ -218,7 +254,7 @@ export const AnnouncementPopupModal: React.FC<AnnouncementPopupModalProps> = ({
             onClick={(e) => e.stopPropagation()}
           >
             <img
-              src={announcement.imageData}
+              src={resolvedImageSrc}
               alt={announcement.title}
               className="max-w-full max-h-[84vh] w-auto h-auto object-contain rounded-2xl shadow-2xl"
             />

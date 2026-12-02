@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react';
-import { createPortal } from 'react-dom';
 import * as maplibregl from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import 'maplibre-gl/dist/maplibre-gl.css';
@@ -26,16 +25,16 @@ import {
   Info,
   MessageSquare,
   Share2,
-  Compass,
   Navigation,
   Sun
 } from 'lucide-react';
 import { 
-  subscribeToDeviceHeading, 
-  diagnoseLocationStatus, 
-  requestDeviceLocationOn, 
-  requestAppLocationPermissions 
+  subscribeToDeviceHeading,
+  acquireCurrentLocation,
+  getFreshCachedLocation,
+  startUnifiedLocationWatch
 } from '../../services/locationService';
+import { LocationPromptModal, LocationPromptState } from '../common/LocationPromptModal';
 import {
   acquireScreenWakeLock,
   releaseScreenWakeLock,
@@ -43,8 +42,6 @@ import {
   getKeepScreenAwakePreference,
   setKeepScreenAwakePreference
 } from '../../services/wakeLockService';
-import { Capacitor } from '@capacitor/core';
-import { WidgetBridge } from '../../services/widgetService';
 import { 
   TransitJourney, 
   LatLng,
@@ -230,6 +227,7 @@ export const JeepTransitMap: React.FC<JeepTransitMapProps> = ({
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const [isStyleLoaded, setIsStyleLoaded] = useState<boolean>(false);
+  const isStyleReadyRef = useRef<boolean>(false);
   const [styleRevision, setStyleRevision] = useState<number>(0);
   const [isMapTilesLoading, setIsMapTilesLoading] = useState<boolean>(true);
   const [isOfflineBasemap, setIsOfflineBasemap] = useState<boolean>(
@@ -249,26 +247,38 @@ export const JeepTransitMap: React.FC<JeepTransitMapProps> = ({
   const originMarkerRef = useRef<maplibregl.Marker | null>(null);
   const destMarkerRef = useRef<maplibregl.Marker | null>(null);
   const pickupMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const transferMarkerRef = useRef<maplibregl.Marker | null>(null);
   const dropoffMarkerRef = useRef<maplibregl.Marker | null>(null);
   const savePinMarkerRef = useRef<maplibregl.Marker | null>(null);
 
   // Origin & Destination State
-  // Origin is pre-initialized to avoid routing deadlocks
+  // Origin is pre-initialized to avoid routing deadlocks (only trusting cached GPS < 15m old)
   const [origin, setOrigin] = useState<LatLng>(() => {
     if (initialOrigin) return initialOrigin;
-    try {
-      const cached = localStorage.getItem('skweladabaw_user_location');
-      if (cached) {
-        const parsed = JSON.parse(cached);
-        if (parsed.lat && parsed.lng) {
-          return { name: 'My current location', lat: parsed.lat, lng: parsed.lng };
-        }
-      }
-    } catch {}
+    const fresh = getFreshCachedLocation(15 * 60 * 1000);
+    if (fresh) {
+      return { name: 'My current location', lat: fresh.lat, lng: fresh.lng };
+    }
     return { name: 'My current location', lat: DEFAULT_ORIGIN_COORD.lat, lng: DEFAULT_ORIGIN_COORD.lng };
   });
 
   const [destination, setDestination] = useState<LatLng | null>(initialDestination || null);
+  const hasManualOriginRef = useRef<boolean>(Boolean(initialOrigin));
+
+  // Sync externally supplied origin/destination (e.g., from Saved Places, Campuses, or Google Maps Share)
+  useEffect(() => {
+    if (initialOrigin) {
+      hasManualOriginRef.current = true;
+      setOrigin(initialOrigin);
+    }
+  }, [initialOrigin]);
+
+  useEffect(() => {
+    if (initialDestination) {
+      setActiveSingleRoute(null);
+      setDestination(initialDestination);
+    }
+  }, [initialDestination]);
 
   const originRef = useRef<LatLng>(origin);
   originRef.current = origin;
@@ -318,20 +328,11 @@ export const JeepTransitMap: React.FC<JeepTransitMapProps> = ({
   const [isWakeLockActive, setIsWakeLockActive] = useState<boolean>(false);
   const [wakeLockNotice, setWakeLockNotice] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [isLocating, setIsLocating] = useState<boolean>(false);
-  const [gpsModalState, setGpsModalState] = useState<{
-    isOpen: boolean;
-    type: 'off' | 'denied';
-    title: string;
-    message: string;
-  } | null>(null);
-
-  useBackHandler(
-    Boolean(gpsModalState?.isOpen),
-    () => setGpsModalState(null),
-    BackPriority.MODAL,
-    'jeep_gps_modal'
-  );
+  const lastLocateIntentRef = useRef<{ setAsOrigin: boolean }>({ setAsOrigin: true });
+  const pendingGpsRetryOnResumeRef = useRef<{ setAsOrigin: boolean } | null>(null);
+  const [gpsModalState, setGpsModalState] = useState<LocationPromptState | null>(null);
 
   useScreenCoachMarks('jeep_map', {
     enabled: !pinPlacementMode && !isSearchModalOpen && !gpsModalState?.isOpen,
@@ -410,8 +411,20 @@ export const JeepTransitMap: React.FC<JeepTransitMapProps> = ({
   }, [isPageVisible]);
 
   const showToast = useCallback((msg: string) => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+    }
     setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3000);
+    toastTimerRef.current = setTimeout(() => {
+      setToastMessage(null);
+      toastTimerRef.current = null;
+    }, 3000);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
   }, []);
 
   // Sync active single route prop
@@ -429,33 +442,82 @@ export const JeepTransitMap: React.FC<JeepTransitMapProps> = ({
     }
   }, [isDarkMode]);
 
+  // Reactively render/update the pulsating blue user dot + directional compass beam
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !userLocation) return;
+
+    try {
+      if (!userMarkerRef.current) {
+        const el = document.createElement('div');
+        el.style.width = '44px';
+        el.style.height = '44px';
+        el.style.pointerEvents = 'none';
+        el.style.display = 'flex';
+        el.style.alignItems = 'center';
+        el.style.justifyContent = 'center';
+        el.style.position = 'relative';
+
+        const beam = document.createElement('div');
+        beam.style.position = 'absolute';
+        beam.style.width = '44px';
+        beam.style.height = '44px';
+        beam.style.pointerEvents = 'none';
+        beam.style.transform = 'rotate(0deg)';
+        beam.style.transition = 'transform 0.15s ease-out';
+        beam.innerHTML = `
+          <svg viewBox="0 0 44 44" width="44" height="44" fill="none">
+            <path d="M22 2 L28 16 L22 12 L16 16 Z" fill="#3B82F6" opacity="0.95" />
+            <path d="M22 2 L38 22 A22 22 0 0 1 6 22 Z" fill="#3B82F6" opacity="0.18" />
+          </svg>
+        `;
+        userHeadingBeamRef.current = beam;
+        el.appendChild(beam);
+
+        const dot = document.createElement('div');
+        dot.style.position = 'relative';
+        dot.style.display = 'flex';
+        dot.style.alignItems = 'center';
+        dot.style.justifyContent = 'center';
+        dot.innerHTML = `
+          <div style="position: absolute; width: 32px; height: 32px; border-radius: 9999px; background: rgba(59, 130, 246, 0.4); animation: ping 1.5s cubic-bezier(0, 0, 0.2, 1) infinite;"></div>
+          <div style="width: 18px; height: 18px; border-radius: 9999px; background: #3B82F6; border: 2.5px solid #FFFFFF; box-shadow: 0 2px 8px rgba(0,0,0,0.3);"></div>
+        `;
+        el.appendChild(dot);
+
+        userMarkerRef.current = new maplibregl.Marker({ element: el })
+          .setLngLat([userLocation.lng, userLocation.lat])
+          .addTo(map);
+      } else {
+        userMarkerRef.current.setLngLat([userLocation.lng, userLocation.lat]);
+      }
+    } catch {}
+  }, [userLocation, isStyleLoaded]);
+
   // Gate continuous high-accuracy GPS watch strictly to active navigation while page is visible
   useEffect(() => {
-    if (typeof navigator === 'undefined' || !navigator.geolocation || !isPageVisible) {
+    if (!isPageVisible) {
       isWatchActiveRef.current = false;
       return;
     }
 
     let isCancelled = false;
-    let watchId: number | null = null;
+    let stopWatch: (() => void) | null = null;
 
-    const handlePos = (pos: GeolocationPosition) => {
+    const handlePos = ({ lat, lng }: { lat: number; lng: number }) => {
       if (isCancelled) return;
-      const { latitude: lat, longitude: lng } = pos.coords;
       setUserLocation({ lat, lng });
 
-      // Smoothly update user dot on map
-      if (userMarkerRef.current) {
-        userMarkerRef.current.setLngLat([lng, lat]);
-      }
-
-      try {
-        localStorage.setItem('skweladabaw_user_location', JSON.stringify({ lat, lng }));
-      } catch {}
-
-      // If origin is still default center, smoothly initialize to real GPS
-      if (originRef.current.lat === DEFAULT_ORIGIN_COORD.lat && originRef.current.lng === DEFAULT_ORIGIN_COORD.lng) {
-        setOrigin({ name: 'My current location', lat, lng });
+      // Smoothly upgrade Origin to real GPS if user hasn't manually chosen another start point
+      if (!hasManualOriginRef.current) {
+        const cur = originRef.current;
+        const isDefault =
+          cur.lat === DEFAULT_ORIGIN_COORD.lat && cur.lng === DEFAULT_ORIGIN_COORD.lng;
+        const movedSignificantly =
+          Math.abs(cur.lat - lat) > 0.0004 || Math.abs(cur.lng - lng) > 0.0004;
+        if (isDefault || (cur.name === 'My current location' && movedSignificantly)) {
+          setOrigin({ name: 'My current location', lat, lng });
+        }
       }
 
       // If active navigation is turned on, center camera smoothly
@@ -470,32 +532,34 @@ export const JeepTransitMap: React.FC<JeepTransitMapProps> = ({
     };
 
     if (isNavigating) {
-      try {
-        watchId = navigator.geolocation.watchPosition(
-          handlePos,
-          () => {},
-          { enableHighAccuracy: true, maximumAge: 2000, timeout: 15000 }
-        );
-        isWatchActiveRef.current = true;
-      } catch (_) {
+      isWatchActiveRef.current = true;
+      stopWatch = startUnifiedLocationWatch(handlePos, (errCode) => {
+        if (isCancelled) return;
         isWatchActiveRef.current = false;
-      }
-    } else if (!hasRequestedInitialFixRef.current && !isWatchActiveRef.current && !userLocationRef.current) {
-      // Single passive initial fix when browsing map (avoids continuous high-accuracy GPS drain)
+        if (errCode === 'denied' || errCode === 'gps_off') {
+          setIsNavigating(false);
+          setGpsModalState({
+            isOpen: true,
+            status: errCode === 'denied' ? 'denied' : 'gps_off'
+          });
+        }
+      });
+    } else if (!hasRequestedInitialFixRef.current && !userLocationRef.current) {
+      // Single non-intrusive passive fix on open (does not trigger Location prompt popup until user taps GPS)
       hasRequestedInitialFixRef.current = true;
-      navigator.geolocation.getCurrentPosition(
-        handlePos,
-        () => {},
-        { enableHighAccuracy: false, maximumAge: 60000, timeout: 8000 }
-      );
+      acquireCurrentLocation({ promptToEnableGps: false, timeoutMs: 5000 })
+        .then((res) => {
+          if (!isCancelled && res.status === 'ok' && res.lat !== undefined && res.lng !== undefined) {
+            handlePos({ lat: res.lat, lng: res.lng });
+          }
+        })
+        .catch(() => {});
     }
 
     return () => {
       isCancelled = true;
       isWatchActiveRef.current = false;
-      if (watchId !== null && navigator.geolocation) {
-        navigator.geolocation.clearWatch(watchId);
-      }
+      stopWatch?.();
     };
   }, [isNavigating, isPageVisible]);
 
@@ -541,6 +605,7 @@ export const JeepTransitMap: React.FC<JeepTransitMapProps> = ({
       if (isUnmounted) return;
       clearStyleTimeout();
       registerFootprintImage(map);
+      isStyleReadyRef.current = true;
       setIsStyleLoaded(true);
       setIsMapTilesLoading(false);
       setIsOfflineBasemap(offlineMode);
@@ -551,11 +616,12 @@ export const JeepTransitMap: React.FC<JeepTransitMapProps> = ({
     const activateOfflineFallback = () => {
       if (isUnmounted) return;
       clearStyleTimeout();
-      if (isUsingOfflineFallbackRef.current && map.isStyleLoaded()) {
+      if (isUsingOfflineFallbackRef.current && map.getStyle()) {
         markStyleReady(true);
         return;
       }
       isUsingOfflineFallbackRef.current = true;
+      isStyleReadyRef.current = false;
       setIsOfflineBasemap(true);
       try {
         const useDark = isDarkModeRef.current || currentLoadedStyleIdRef.current === 'dark';
@@ -563,7 +629,7 @@ export const JeepTransitMap: React.FC<JeepTransitMapProps> = ({
       } catch {}
       // Inline styles complete synchronously on next frame even if events are deferred
       window.setTimeout(() => {
-        if (!isUnmounted && map.isStyleLoaded()) {
+        if (!isUnmounted && map.getStyle()) {
           markStyleReady(true);
         }
       }, 120);
@@ -573,10 +639,11 @@ export const JeepTransitMap: React.FC<JeepTransitMapProps> = ({
       clearStyleTimeout();
       styleTimeoutRef.current = window.setTimeout(() => {
         if (isUnmounted) return;
-        if (!map.isStyleLoaded()) {
+        if (!isStyleReadyRef.current && !map.getStyle()) {
           activateOfflineFallback();
         } else {
           // Clear blocking overlay if style loaded cleanly while slow tiles stalled
+          isStyleReadyRef.current = true;
           setIsStyleLoaded(true);
           setIsMapTilesLoading(false);
           if (typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -600,7 +667,8 @@ export const JeepTransitMap: React.FC<JeepTransitMapProps> = ({
 
     map.on('styledata', () => {
       if (isUnmounted) return;
-      if (map.isStyleLoaded()) {
+      if (map.getStyle()) {
+        isStyleReadyRef.current = true;
         setIsStyleLoaded(true);
         if (activeJourneyRef.current || activeSingleRouteRef.current) {
           if (!map.getSource('ride-source') && !map.getSource('single-route-source')) {
@@ -624,6 +692,7 @@ export const JeepTransitMap: React.FC<JeepTransitMapProps> = ({
       }
       const curStyle = MAP_STYLES.find(s => s.id === currentLoadedStyleIdRef.current) || MAP_STYLES[0];
       isUsingOfflineFallbackRef.current = false;
+      isStyleReadyRef.current = false;
       setIsOfflineBasemap(false);
       map.setStyle(curStyle.style, { diff: false });
       armStyleTimeout();
@@ -633,7 +702,7 @@ export const JeepTransitMap: React.FC<JeepTransitMapProps> = ({
       console.warn('[JeepTransitMap] MapLibre notice:', err?.error?.message || err);
       if (isUnmounted) return;
       const offlineNow = typeof navigator !== 'undefined' && navigator.onLine === false;
-      if (!map.isStyleLoaded()) {
+      if (!isStyleReadyRef.current && !map.getStyle()) {
         activateOfflineFallback();
       } else if (offlineNow) {
         clearStyleTimeout();
@@ -644,7 +713,7 @@ export const JeepTransitMap: React.FC<JeepTransitMapProps> = ({
 
     const handleOffline = () => {
       if (isUnmounted) return;
-      if (!map.isStyleLoaded()) {
+      if (!isStyleReadyRef.current && !map.getStyle()) {
         activateOfflineFallback();
       } else {
         clearStyleTimeout();
@@ -658,6 +727,7 @@ export const JeepTransitMap: React.FC<JeepTransitMapProps> = ({
       if (isUsingOfflineFallbackRef.current) {
         const curStyle = MAP_STYLES.find(s => s.id === currentLoadedStyleIdRef.current) || MAP_STYLES[0];
         isUsingOfflineFallbackRef.current = false;
+        isStyleReadyRef.current = false;
         setIsOfflineBasemap(false);
         setIsStyleLoaded(false);
         setIsMapTilesLoading(true);
@@ -693,6 +763,7 @@ export const JeepTransitMap: React.FC<JeepTransitMapProps> = ({
 
       if (mode === 'origin') {
         const name = `My location (${lat.toFixed(4)}, ${lng.toFixed(4)})`;
+        hasManualOriginRef.current = true;
         setOrigin({ name, lat, lng });
         setPinPlacementMode(null);
         showToast('My location placed on map');
@@ -724,6 +795,7 @@ export const JeepTransitMap: React.FC<JeepTransitMapProps> = ({
         originMarkerRef.current?.remove();
         destMarkerRef.current?.remove();
         pickupMarkerRef.current?.remove();
+        transferMarkerRef.current?.remove();
         dropoffMarkerRef.current?.remove();
         userMarkerRef.current?.remove();
         savePinMarkerRef.current?.remove();
@@ -731,6 +803,7 @@ export const JeepTransitMap: React.FC<JeepTransitMapProps> = ({
       originMarkerRef.current = null;
       destMarkerRef.current = null;
       pickupMarkerRef.current = null;
+      transferMarkerRef.current = null;
       dropoffMarkerRef.current = null;
       userMarkerRef.current = null;
       savePinMarkerRef.current = null;
@@ -739,6 +812,7 @@ export const JeepTransitMap: React.FC<JeepTransitMapProps> = ({
         map.remove();
       } catch {}
       mapRef.current = null;
+      isStyleReadyRef.current = false;
       setIsStyleLoaded(false);
     };
   }, []);
@@ -750,6 +824,7 @@ export const JeepTransitMap: React.FC<JeepTransitMapProps> = ({
     if (currentLoadedStyleIdRef.current === mapStyleId) return;
 
     currentLoadedStyleIdRef.current = mapStyleId;
+    isStyleReadyRef.current = false;
     setIsStyleLoaded(false);
     setIsMapTilesLoading(true);
 
@@ -772,6 +847,7 @@ export const JeepTransitMap: React.FC<JeepTransitMapProps> = ({
       if (cancelled) return;
       clearFallbackTimer();
       registerFootprintImage(map);
+      isStyleReadyRef.current = true;
       setIsStyleLoaded(true);
       setIsMapTilesLoading(false);
       setIsOfflineBasemap(isUsingOfflineFallbackRef.current);
@@ -832,195 +908,56 @@ export const JeepTransitMap: React.FC<JeepTransitMapProps> = ({
     return () => observer.disconnect();
   }, []);
 
-  // Resilient GPS Geolocation acquisition with Life360/Google Maps-style location prompt
-  const handleLocateUser = useCallback(async () => {
-    if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      showToast('Geolocation is not supported on this device.');
-      return;
-    }
+  // Unified GPS Geolocation acquisition with native 1-tap "Turn on Location Accuracy" dialog
+  const handleLocateUser = useCallback(async (opts?: { setAsOrigin?: boolean }) => {
+    const shouldSetOrigin = opts?.setAsOrigin !== false;
+    lastLocateIntentRef.current = { setAsOrigin: shouldSetOrigin };
 
+    if (isLocating) return;
     setIsLocating(true);
     showToast('Locating...');
 
-    const applyLocation = (lat: number, lng: number, toastText = 'Location updated') => {
-      setIsLocating(false);
-      setUserLocation({ lat, lng });
-      setOrigin({ name: 'My current location', lat, lng });
+    const res = await acquireCurrentLocation({ promptToEnableGps: true, timeoutMs: 6500 });
+    setIsLocating(false);
 
-      try {
-        localStorage.setItem('skweladabaw_user_location', JSON.stringify({ lat, lng }));
-      } catch {}
+    if (res.status === 'ok' && res.lat !== undefined && res.lng !== undefined) {
+      setUserLocation({ lat: res.lat, lng: res.lng });
+
+      // Update Origin when explicitly requested (Origin GPS button) or when user hasn't picked a manual Origin
+      if (shouldSetOrigin || !hasManualOriginRef.current) {
+        hasManualOriginRef.current = false;
+        setOrigin({ name: 'My current location', lat: res.lat, lng: res.lng });
+      }
 
       if (mapRef.current) {
         mapRef.current.flyTo({
-          center: [lng, lat],
-          zoom: 15,
+          center: [res.lng, res.lat],
+          zoom: 15.5,
           duration: 700
         });
       }
 
-      // Render pulsating user location ring with directional compass arrow
-      try {
-        if (!userMarkerRef.current && mapRef.current) {
-          const el = document.createElement('div');
-          el.style.width = '44px';
-          el.style.height = '44px';
-          el.style.pointerEvents = 'none';
-          el.style.display = 'flex';
-          el.style.alignItems = 'center';
-          el.style.justifyContent = 'center';
-          el.style.position = 'relative';
-
-          // Directional heading arrow beam
-          const beam = document.createElement('div');
-          beam.style.position = 'absolute';
-          beam.style.width = '44px';
-          beam.style.height = '44px';
-          beam.style.pointerEvents = 'none';
-          beam.style.transform = 'rotate(0deg)';
-          beam.style.transition = 'transform 0.15s ease-out';
-          beam.innerHTML = `
-            <svg viewBox="0 0 44 44" width="44" height="44" fill="none">
-              <path d="M22 2 L28 16 L22 12 L16 16 Z" fill="#3B82F6" opacity="0.95" />
-              <path d="M22 2 L38 22 A22 22 0 0 1 6 22 Z" fill="#3B82F6" opacity="0.18" />
-            </svg>
-          `;
-          userHeadingBeamRef.current = beam;
-          el.appendChild(beam);
-
-          // Center blue location dot
-          const dot = document.createElement('div');
-          dot.style.position = 'relative';
-          dot.style.display = 'flex';
-          dot.style.alignItems = 'center';
-          dot.style.justifyContent = 'center';
-          dot.innerHTML = `
-            <div style="position: absolute; width: 32px; height: 32px; border-radius: 9999px; background: rgba(59, 130, 246, 0.4); animation: ping 1.5s cubic-bezier(0, 0, 0.2, 1) infinite;"></div>
-            <div style="width: 18px; height: 18px; border-radius: 9999px; background: #3B82F6; border: 2.5px solid #FFFFFF; box-shadow: 0 2px 8px rgba(0,0,0,0.3);"></div>
-          `;
-          el.appendChild(dot);
-
-          userMarkerRef.current = new maplibregl.Marker({ element: el })
-            .setLngLat([lng, lat])
-            .addTo(mapRef.current);
-        } else if (userMarkerRef.current) {
-          userMarkerRef.current.setLngLat([lng, lat]);
-        }
-      } catch {}
-
-      showToast(toastText);
-    };
-
-    // Reuse active high-accuracy GPS watch position instead of spawning overlapping getCurrentPosition requests
-    if (isWatchActiveRef.current && userLocationRef.current) {
-      applyLocation(userLocationRef.current.lat, userLocationRef.current.lng, 'Location centered');
+      showToast(shouldSetOrigin ? 'Location updated' : 'Centered on your location');
       return;
     }
 
-    // 1. Direct native Android/Capacitor path
-    if (Capacitor.isNativePlatform()) {
-      try {
-        const diag = await diagnoseLocationStatus();
-        if (!diag.isPermitted) {
-          setIsLocating(false);
-          setGpsModalState({
-            isOpen: true,
-            type: 'denied',
-            title: 'Location Permission Needed',
-            message: 'Location access is required to pinpoint your stop and recommend jeeps. Please allow location permissions in device settings.'
-          });
-          return;
-        }
-        if (!diag.isGpsEnabled) {
-          setIsLocating(false);
-          setGpsModalState({
-            isOpen: true,
-            type: 'off',
-            title: 'Turn On Device Location',
-            message: "Your phone's Location (GPS) is turned off. To see your current position on the map, turn on your device's location service."
-          });
-          return;
-        }
+    setGpsModalState({
+      isOpen: true,
+      status: res.status === 'ok' ? 'timeout' : res.status,
+      message: res.message
+    });
+  }, [isLocating, showToast]);
 
-        const nativePos = await WidgetBridge.getCurrentLocation();
-        if (nativePos && typeof nativePos.lat === 'number' && typeof nativePos.lng === 'number') {
-          applyLocation(nativePos.lat, nativePos.lng, 'Location acquired');
-          return;
-        }
-      } catch (err: any) {
-        const errMsg = String(err?.message || err || '');
-        if (errMsg.includes('denied') || errMsg.includes('permission')) {
-          setIsLocating(false);
-          setGpsModalState({
-            isOpen: true,
-            type: 'denied',
-            title: 'Location Permission Needed',
-            message: 'Location access is required to pinpoint your stop and recommend jeeps. Please allow location permissions in device settings.'
-          });
-          return;
-        }
-        if (errMsg.includes('disabled') || errMsg.includes('Location services are disabled')) {
-          setIsLocating(false);
-          setGpsModalState({
-            isOpen: true,
-            type: 'off',
-            title: 'Turn On Device Location',
-            message: "Your phone's Location (GPS) is turned off. To see your current position on the map, turn on your device's location service."
-          });
-          return;
-        }
-      }
-    }
-
-    // 2. Standard Web/Browser Geolocation fallback
-    if (navigator.permissions && navigator.permissions.query) {
-      try {
-        const perm = await navigator.permissions.query({ name: 'geolocation' as PermissionName });
-        if (perm.state === 'denied') {
-          setIsLocating(false);
-          setGpsModalState({
-            isOpen: true,
-            type: 'denied',
-            title: 'Location Permission Needed',
-            message: 'SkwelaDabaw needs location permission to calculate transit journeys and display your position. Please enable location permissions in settings.'
-          });
-          return;
-        }
-      } catch {}
-    }
-
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        applyLocation(pos.coords.latitude, pos.coords.longitude, 'Location acquired');
-      },
-      (err) => {
-        setIsLocating(false);
-        if (err.code === err.PERMISSION_DENIED) {
-          setGpsModalState({
-            isOpen: true,
-            type: 'denied',
-            title: 'Location Permission Needed',
-            message: 'Location access is required to pinpoint your stop and recommend jeeps. Please allow location permissions in device settings.'
-          });
-        } else if (err.code === err.POSITION_UNAVAILABLE || err.code === err.TIMEOUT) {
-          setGpsModalState({
-            isOpen: true,
-            type: 'off',
-            title: 'Turn On Device Location',
-            message: "Your phone's Location (GPS) is turned off. To see your current position on the map, turn on your device's location service."
-          });
-        } else {
-          setGpsModalState({
-            isOpen: true,
-            type: 'off',
-            title: 'Location Unavailable',
-            message: 'Unable to acquire a location fix. Please verify device Location is enabled in settings and try again.'
-          });
-        }
-      },
-      { enableHighAccuracy: true, timeout: 6000, maximumAge: 10000 }
-    );
-  }, [showToast]);
+  // Automatically re-locate when user returns from Android Location / Permission Settings
+  useEffect(() => {
+    if (!isPageVisible || !pendingGpsRetryOnResumeRef.current) return;
+    const retryOpts = pendingGpsRetryOnResumeRef.current;
+    pendingGpsRetryOnResumeRef.current = null;
+    const timer = setTimeout(() => {
+      handleLocateUser(retryOpts);
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [isPageVisible, handleLocateUser]);
 
   // Handle destination selection without conflicting camera animations
   const handleSelectDestination = useCallback((dest: LatLng) => {
@@ -1105,6 +1042,7 @@ export const JeepTransitMap: React.FC<JeepTransitMapProps> = ({
   // PACED ASYNCHRONOUS ROUTE SCANNING (Anti-Lag Architecture)
   // ─────────────────────────────────────────────────────────────────────────────
   useEffect(() => {
+    lastFramedJourneyIdRef.current = null;
     if (!origin || !destination) {
       setJourneys([]);
       setSelectedJourneyIndex(0);
@@ -1207,22 +1145,35 @@ export const JeepTransitMap: React.FC<JeepTransitMapProps> = ({
     }
   };
 
-  const handleToggleNavigating = () => {
+  const handleToggleNavigating = async () => {
     if (!isNavigating) {
+      setIsLocating(true);
+      showToast('Checking GPS...');
+      const res = await acquireCurrentLocation({ promptToEnableGps: true, timeoutMs: 6500 });
+      setIsLocating(false);
+
+      if (res.status !== 'ok' || res.lat === undefined || res.lng === undefined) {
+        setGpsModalState({
+          isOpen: true,
+          status: res.status === 'ok' ? 'timeout' : res.status,
+          message: res.message
+        });
+        return;
+      }
+
+      setUserLocation({ lat: res.lat, lng: res.lng });
       setIsNavigating(true);
       if (keepScreenAwake) {
         acquireScreenWakeLock().catch(() => {});
       }
       showToast('Live navigation active');
-      if (userLocation && mapRef.current) {
+      if (mapRef.current) {
         mapRef.current.easeTo({
-          center: [userLocation.lng, userLocation.lat],
+          center: [res.lng, res.lat],
           zoom: 17.5,
           pitch: 45,
           duration: 1000
         });
-      } else {
-        handleLocateUser();
       }
     } else {
       setIsNavigating(false);
@@ -1240,24 +1191,37 @@ export const JeepTransitMap: React.FC<JeepTransitMapProps> = ({
   const lastFramedJourneyIdRef = useRef<string | null>(null);
 
   // ─────────────────────────────────────────────────────────────────────────────
-  // ROBUST GeoJSON SOURCE & LAYER MANAGER (ZERO CRASHES / ZERO CONFLICTS)
+  // ROBUST GeoJSON SOURCE & LAYER MANAGER (ZERO CRASHES / ZERO DROPPED RENDERS)
   // ─────────────────────────────────────────────────────────────────────────────
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
 
-    if (!isStyleLoaded || !map.isStyleLoaded()) {
-      const handleStyleData = () => {
-        if (map.isStyleLoaded()) {
+    // Gate on genuine style-object readiness (NOT map.isStyleLoaded(), which flips false while
+    // remote vector tiles fetch during fitBounds animations and previously dropped initial route lines).
+    if (!isStyleLoaded || !isStyleReadyRef.current || !map.getStyle()) {
+      const handleStyleReady = () => {
+        if (map.getStyle()) {
+          isStyleReadyRef.current = true;
           setIsStyleLoaded(true);
           setStyleRevision(r => r + 1);
         }
       };
-      map.once('styledata', handleStyleData);
+      map.on('style.load', handleStyleReady);
       return () => {
-        map.off('styledata', handleStyleData);
+        map.off('style.load', handleStyleReady);
       };
     }
+
+    let retryScheduled = false;
+    const scheduleStyleRetry = () => {
+      if (retryScheduled) return;
+      retryScheduled = true;
+      map.once('style.load', () => {
+        isStyleReadyRef.current = true;
+        setStyleRevision(r => r + 1);
+      });
+    };
 
     // Safe helper that updates data if source exists or creates source+layers if not
     const setSourceData = (
@@ -1298,7 +1262,8 @@ export const JeepTransitMap: React.FC<JeepTransitMapProps> = ({
           });
         }
       } catch (srcErr) {
-        console.warn(`[JeepTransitMap] Source/layer update error (${sourceId}):`, srcErr);
+        console.warn(`[JeepTransitMap] Source/layer update deferred (${sourceId}):`, srcErr);
+        scheduleStyleRetry();
       }
     };
 
@@ -1306,9 +1271,11 @@ export const JeepTransitMap: React.FC<JeepTransitMapProps> = ({
       // Clean up transit leg markers safely
       try {
         pickupMarkerRef.current?.remove();
+        transferMarkerRef.current?.remove();
         dropoffMarkerRef.current?.remove();
       } catch {}
       pickupMarkerRef.current = null;
+      transferMarkerRef.current = null;
       dropoffMarkerRef.current = null;
 
       // Define Layer Specifications
@@ -1447,7 +1414,9 @@ export const JeepTransitMap: React.FC<JeepTransitMapProps> = ({
         const allLngLats: [number, number][] = [];
 
         let pickupCoord: [number, number] | null = null;
+        let transferCoord: [number, number] | null = null;
         let dropoffCoord: [number, number] | null = null;
+        let rideCountSeen = 0;
 
         activeJourney.legs.forEach(leg => {
           if (!leg.geometry || leg.geometry.length < 2) return;
@@ -1467,6 +1436,7 @@ export const JeepTransitMap: React.FC<JeepTransitMapProps> = ({
               geometry: { type: 'LineString', coordinates: geoCoords }
             });
           } else if (leg.type === 'ride') {
+            rideCountSeen += 1;
             rideFeatures.push({
               type: 'Feature',
               properties: { color: leg.color || '#10B981' },
@@ -1475,6 +1445,9 @@ export const JeepTransitMap: React.FC<JeepTransitMapProps> = ({
 
             if (!pickupCoord && leg.fromCoords && Number.isFinite(leg.fromCoords[0]) && Number.isFinite(leg.fromCoords[1])) {
               pickupCoord = [leg.fromCoords[1], leg.fromCoords[0]];
+            }
+            if (rideCountSeen === 1 && activeJourney.transfersCount > 0 && leg.toCoords && Number.isFinite(leg.toCoords[0]) && Number.isFinite(leg.toCoords[1])) {
+              transferCoord = [leg.toCoords[1], leg.toCoords[0]];
             }
             if (leg.toCoords && Number.isFinite(leg.toCoords[0]) && Number.isFinite(leg.toCoords[1])) {
               dropoffCoord = [leg.toCoords[1], leg.toCoords[0]];
@@ -1514,7 +1487,27 @@ export const JeepTransitMap: React.FC<JeepTransitMapProps> = ({
           } catch {}
         }
 
-        // Suggested Drop-off Point (Sky Blue Pin where Jeep Ride Ends)
+        // Transfer Point Pin (Violet Badge for Double-Ride Transfer Junction)
+        if (transferCoord && Number.isFinite(transferCoord[0]) && Number.isFinite(transferCoord[1])) {
+          try {
+            const txEl = document.createElement('div');
+            txEl.style.width = '30px';
+            txEl.style.height = '30px';
+            txEl.style.display = 'flex';
+            txEl.style.alignItems = 'center';
+            txEl.style.justifyContent = 'center';
+            txEl.innerHTML = `
+              <div style="width: 26px; height: 26px; border-radius: 9999px; background: #7C3AED; border: 2.5px solid #FFFFFF; box-shadow: 0 4px 12px rgba(0,0,0,0.35); display: flex; align-items: center; justify-content: center; color: #FFFFFF;">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m21 16-4 4-4-4"/><path d="M17 20V4"/><path d="m3 8 4-4 4 4"/><path d="M7 4v16"/></svg>
+              </div>
+            `;
+            transferMarkerRef.current = new maplibregl.Marker({ element: txEl })
+              .setLngLat(transferCoord)
+              .addTo(map);
+          } catch {}
+        }
+
+        // Suggested Drop-off Point (Sky Blue Pin where Final Jeep Ride Ends)
         if (dropoffCoord && Number.isFinite(dropoffCoord[0]) && Number.isFinite(dropoffCoord[1])) {
           try {
             const dropEl = document.createElement('div');
@@ -1534,9 +1527,10 @@ export const JeepTransitMap: React.FC<JeepTransitMapProps> = ({
           } catch {}
         }
 
-        // Fit Camera to entire route journey with safe bounded box (only when route selection changes)
-        if (allLngLats.length > 0 && lastFramedJourneyIdRef.current !== activeJourney.id) {
-          lastFramedJourneyIdRef.current = activeJourney.id;
+        // Fit Camera to entire route journey with safe bounded box (keyed by journey + endpoints)
+        const frameKey = `${activeJourney.id}|${origin.lat.toFixed(4)},${origin.lng.toFixed(4)}|${destination?.lat.toFixed(4) ?? ''},${destination?.lng.toFixed(4) ?? ''}`;
+        if (allLngLats.length > 0 && lastFramedJourneyIdRef.current !== frameKey) {
+          lastFramedJourneyIdRef.current = frameKey;
           const bounds = new maplibregl.LngLatBounds();
           allLngLats.forEach(pt => {
             if (Array.isArray(pt) && Number.isFinite(pt[0]) && Number.isFinite(pt[1]) &&
@@ -1767,13 +1761,15 @@ export const JeepTransitMap: React.FC<JeepTransitMapProps> = ({
                     </span>
                     <button
                       type="button"
+                      disabled={isLocating}
                       onClick={(e) => {
                         e.stopPropagation();
-                        handleLocateUser();
+                        handleLocateUser({ setAsOrigin: true });
                       }}
-                      className="text-[10px] font-bold text-emerald-500 hover:underline shrink-0"
+                      className="px-2.5 py-1 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-[10px] font-bold text-emerald-500 shrink-0 flex items-center gap-1 transition-colors disabled:opacity-60 pressable"
                     >
-                      GPS
+                      {isLocating && <RotateCw className="w-2.5 h-2.5 animate-spin" />}
+                      <span>GPS</span>
                     </button>
                   </div>
 
@@ -1803,6 +1799,7 @@ export const JeepTransitMap: React.FC<JeepTransitMapProps> = ({
                     onClick={() => {
                       if (destination) {
                         const temp = origin;
+                        hasManualOriginRef.current = true;
                         setOrigin(destination);
                         setDestination(temp);
                       }
@@ -1926,7 +1923,7 @@ export const JeepTransitMap: React.FC<JeepTransitMapProps> = ({
         {/* Recenter GPS Crosshair */}
         <button
           type="button"
-          onClick={handleLocateUser}
+          onClick={() => handleLocateUser({ setAsOrigin: false })}
           title="Recenter to My Location"
           disabled={isLocating}
           className="w-10 h-10 rounded-2xl bg-[var(--card-bg)] text-[var(--text-primary)] border border-[var(--card-border)] shadow-xl flex items-center justify-center hover:bg-[var(--nested-bg)] transition-all active:scale-95 pressable"
@@ -2227,10 +2224,23 @@ export const JeepTransitMap: React.FC<JeepTransitMapProps> = ({
         targetMode={searchTargetMode}
         onChangeTargetMode={(mode) => setSearchTargetMode(mode)}
         onPickOnMap={() => setPinPlacementMode(searchTargetMode)}
+        onUseCurrentGps={() => {
+          setIsSearchModalOpen(false);
+          handleLocateUser({ setAsOrigin: true });
+        }}
+        onSelectDirections={(orig, dest) => {
+          setActiveSingleRoute(null);
+          onClearSingleRoute?.();
+          hasManualOriginRef.current = true;
+          setOrigin(orig);
+          handleSelectDestination(dest);
+          showToast(`Route imported: ${orig.name || 'Origin'} → ${dest.name || 'Destination'}`);
+        }}
         onSelectPlace={(place, mode) => {
           setActiveSingleRoute(null);
           onClearSingleRoute?.();
           if (mode === 'origin') {
+            hasManualOriginRef.current = place.name !== 'My current location';
             setOrigin(place);
             showToast(`My location set: ${place.name}`);
           } else {
@@ -2242,55 +2252,15 @@ export const JeepTransitMap: React.FC<JeepTransitMapProps> = ({
         currentDestName={destination?.name}
       />
 
-      {/* Google Maps / Life360-Style Location Request Modal */}
-      {gpsModalState?.isOpen && typeof document !== 'undefined' && createPortal(
-        <div 
-          className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm sheet-backdrop-enter"
-          onClick={() => setGpsModalState(null)}
-        >
-          <div 
-            className="bg-[var(--card-bg)] w-full max-w-sm rounded-3xl border border-[var(--card-border)] shadow-2xl p-6 text-center space-y-4 sheet-enter-spring"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="w-14 h-14 mx-auto rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-500 flex items-center justify-center">
-              <Compass className="w-7 h-7" />
-            </div>
-            <div className="space-y-1.5">
-              <h4 className="font-bold text-base text-[var(--text-primary)]">
-                {gpsModalState.title}
-              </h4>
-              <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-                {gpsModalState.message}
-              </p>
-            </div>
-            <div className="flex flex-col gap-2 pt-2">
-              <button
-                type="button"
-                onClick={async () => {
-                  const modalType = gpsModalState.type;
-                  setGpsModalState(null);
-                  if (modalType === 'denied') {
-                    await requestAppLocationPermissions();
-                  } else {
-                    await requestDeviceLocationOn();
-                  }
-                }}
-                className="w-full py-2.5 px-4 rounded-2xl bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] font-bold text-xs shadow-sm pressable hover:opacity-95"
-              >
-                Go to Settings
-              </button>
-              <button
-                type="button"
-                onClick={() => setGpsModalState(null)}
-                className="w-full py-2 px-4 rounded-xl text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors pressable"
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        </div>,
-        document.body
-      )}
+      {/* Unified Minimalist Native/Web Location Prompt Modal */}
+      <LocationPromptModal
+        state={gpsModalState}
+        onClose={() => setGpsModalState(null)}
+        onRetry={() => handleLocateUser(lastLocateIntentRef.current)}
+        onOpenedSettings={() => {
+          pendingGpsRetryOnResumeRef.current = lastLocateIntentRef.current;
+        }}
+      />
     </div>
   );
 };

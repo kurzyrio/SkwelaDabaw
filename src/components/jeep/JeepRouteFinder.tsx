@@ -15,6 +15,7 @@ import {
   RawTransitRoute,
   LatLng
 } from '../../utils/davaoTransitRouter';
+import { resolveMapLink } from '../../services/mapLinkParser';
 import { DavaoCampus } from '../../types';
 
 const JeepTransitMap = React.lazy(() =>
@@ -52,6 +53,56 @@ export const JeepRouteFinder: React.FC<JeepRouteFinderProps> = ({
     };
     window.addEventListener('skweladabaw_jeep_subtab', handleSubTab);
     return () => window.removeEventListener('skweladabaw_jeep_subtab', handleSubTab);
+  }, []);
+
+  // Import shared Google Maps links / geo: URIs directly into the Jeep Transit Map
+  useEffect(() => {
+    let isCancelled = false;
+
+    const handleIncomingMapText = async (rawText: string) => {
+      const cleaned = rawText.trim();
+      if (!cleaned) return;
+      setSingleRouteFeature(null);
+      setActiveSubTab('map');
+
+      try {
+        const parsed = await resolveMapLink(cleaned);
+        if (isCancelled) return;
+
+        if (parsed.kind === 'directions' && parsed.origin && parsed.destination) {
+          setMapOrigin({ ...parsed.origin });
+          setMapDestination({ ...parsed.destination });
+        } else if (parsed.kind === 'place' && parsed.place) {
+          setMapDestination({ ...parsed.place });
+        }
+      } catch (err) {
+        console.warn('[JeepRouteFinder] Map link import warning:', err);
+      }
+    };
+
+    try {
+      const pendingLink = sessionStorage.getItem('skweladabaw_pending_map_link');
+      if (pendingLink) {
+        sessionStorage.removeItem('skweladabaw_pending_map_link');
+        void handleIncomingMapText(pendingLink);
+      }
+    } catch {}
+
+    const onMapLinkEvent = (e: any) => {
+      const text = e?.detail?.text;
+      if (typeof text === 'string' && text.trim()) {
+        try {
+          sessionStorage.removeItem('skweladabaw_pending_map_link');
+        } catch {}
+        void handleIncomingMapText(text);
+      }
+    };
+
+    window.addEventListener('skweladabaw_import_map_link', onMapLinkEvent);
+    return () => {
+      isCancelled = true;
+      window.removeEventListener('skweladabaw_import_map_link', onMapLinkEvent);
+    };
   }, []);
 
   // Transit Data for routes directory and map
@@ -200,7 +251,7 @@ export const JeepRouteFinder: React.FC<JeepRouteFinderProps> = ({
         tips={[
           'Search verified Davao campuses or tap Pin Mode to place pins with 100% free map movement.',
           'Save your home, university campus, and daily commute routes in the Saved section for 1-tap navigation.',
-          'Student fare is automatically calculated at ₱11.00 base for first 4 km, +₱1.00/km thereafter.',
+          'Davao jeepney fares: Traditional ₱14.00 (+₱2.00/km) or ₱11.25 discounted; Modern ₱17.00 (+₱2.40/km) or ₱13.50 discounted (20% off daily).',
           'Browse the 114+ Routes Directory and tap Track on Map to inspect any traditional jeep or bus corridor.',
           'Review the Safety guide for CTTMO guidelines on 103 unsafe flyover and bridge boarding zones.'
         ]}
