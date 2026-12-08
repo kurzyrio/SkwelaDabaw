@@ -1721,7 +1721,7 @@ export const ScheduleImportModal: React.FC<ScheduleImportModalProps> = ({
                     {scanSourceMode === 'server' ? (
                       <>
                         <Server className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                        <span>Mode: Server Proxy (HestiaCP)</span>
+                        <span>Mode: Server Proxy</span>
                       </>
                     ) : (
                       <>

@@ -18,6 +18,12 @@ android/local.properties
 *.p12
 *.pem
 *.key
+*service-account*.json
+
+# 1b. Hosting & Deployment Configs (Kept Locally)
+.firebaserc
+firebase.json
+public/.well-known/assetlinks.json
 
 # 2. Dependencies & Build Artifacts
 node_modules/
@@ -66,6 +72,8 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 admin_log.txt
+firebase-debug.log*
+firestore-debug.log*
 scratch/
 test-*.cjs
 test-*.js
@@ -73,6 +81,13 @@ clean_screens/
 play_store_assets/
 pristine_screens/
 raw_screens/
+promo_video/
+tutorial_build/
+*.mp4
+*.mov
+*.mkv
+*.avi
+*.webm
 
 # 6. IDEs & Operating System Files
 .vscode/*

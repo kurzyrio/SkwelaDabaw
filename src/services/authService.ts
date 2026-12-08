@@ -828,7 +828,7 @@ async function completeEmailPasswordSession(
 }
 
 /**
- * Send a 6-digit email OTP code via HestiaCP SMTP mailer for signup or password changes.
+ * Send a 6-digit email OTP code via backend SMTP mailer for signup or password changes.
  */
 export const sendEmailAuthOtp = async (
   email: string,
